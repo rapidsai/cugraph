@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include <cugraph/dynamic/allocator/block_allocator.hpp>
+#include <cugraph/dynamic/allocator/block_storage.hpp>
 #include <cugraph/export.hpp>
 #include <cugraph/graph_view.hpp>
 #include <cugraph/utilities/error.hpp>
@@ -127,20 +129,48 @@ struct static_graph_t<vertex_t, edge_t, store_transposed, false> {
   std::optional<std::vector<vertex_t>> hypersparse_degree_offsets{};
 };
 
-// placeholder, dynamic graphs are not supported yet
 template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
 struct dynamic_graph_t;
 
 // multi-GPU version
 template <typename vertex_t, typename edge_t, bool store_transposed>
 struct dynamic_graph_t<vertex_t, edge_t, store_transposed, true> {
-  dynamic_graph_t(raft::handle_t const&) {}
+  static constexpr size_t max_elements_per_slab = size_t{1} << 23;
+
+  dynamic_graph_t(raft::handle_t const& handle)
+    : allocator(max_elements_per_slab), minors(max_elements_per_slab, handle.get_stream())
+  {
+  }
+
+  // one 8-byte adjacency metadata word per major, one vector per local edge partition
+  std::vector<rmm::device_uvector<uint64_t>> edge_partition_major_metadata{};
+
+  // shared by every local edge partition; allocator and minors must use the same
+  // max_elements_per_slab
+  dynamic::block_allocator_t allocator;
+  dynamic::block_storage_t<vertex_t> minors;
+
+  partition_t<vertex_t> partition{};
 };
 
 // single-GPU version
 template <typename vertex_t, typename edge_t, bool store_transposed>
 struct dynamic_graph_t<vertex_t, edge_t, store_transposed, false> {
-  dynamic_graph_t(raft::handle_t const&) {}
+  static constexpr size_t max_elements_per_slab = size_t{1} << 23;
+
+  dynamic_graph_t(raft::handle_t const& handle)
+    : major_metadata(0, handle.get_stream()),
+      allocator(max_elements_per_slab),
+      minors(max_elements_per_slab, handle.get_stream())
+  {
+  }
+
+  // one 8-byte adjacency metadata word per major
+  rmm::device_uvector<uint64_t> major_metadata;
+
+  // allocator and minors must use the same max_elements_per_slab
+  dynamic::block_allocator_t allocator;
+  dynamic::block_storage_t<vertex_t> minors;
 };
 
 }  // namespace detail
