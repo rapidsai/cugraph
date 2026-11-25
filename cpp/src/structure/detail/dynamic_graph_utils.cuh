@@ -94,6 +94,9 @@ build_dynamic_adjacency(raft::handle_t const& handle,
 
   auto num_vertices = static_cast<vertex_t>(offsets.size() - 1);
 
+  // FIXME: if every vertex ID fits in the 64 - tag_bits payload bits (all 1s are reserved for
+  // empty_inline_word), store the neighbor of a degree 1 major inline in its metadata word
+  // instead of allocating a block.
   rmm::device_uvector<uint8_t> bins(num_vertices, handle.get_stream());
   thrust::tabulate(handle.get_thrust_policy(),
                    bins.begin(),
