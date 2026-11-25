@@ -1426,6 +1426,8 @@ create_graph_from_edgelist(
  * true) as major indices in storing edges using a 2D sparse matrix.
  * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
  * or multi-GPU (true).
+ * @tparam dynamic Flag indicating whether to create a dynamic graph (true) or a static graph
+ * (false). Dynamic graphs are currently supported only in single-GPU.
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param vertices  If valid, part of the entire set of vertices in the graph to be renumbered.
@@ -1454,8 +1456,12 @@ create_graph_from_edgelist(
  * @return Tuple of the generated graph and optional edge_property_t objects storing the provided
  * edge properties and a renumber map (if @p renumber is true) stored in a vertex_property_t.
  */
-template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
-std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu>,
+template <typename vertex_t,
+          typename edge_t,
+          bool store_transposed,
+          bool multi_gpu,
+          bool dynamic = false>
+std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>,
            std::vector<edge_arithmetic_property_t<edge_t>>,
            std::optional<vertex_property_t<vertex_t, vertex_t>>>
 create_graph(raft::handle_t const& handle,
@@ -1542,6 +1548,8 @@ create_graph_from_edgelist(
  * true) as major indices in storing edges using a 2D sparse matrix.
  * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
  * or multi-GPU (true).
+ * @tparam dynamic Flag indicating whether to create a dynamic graph (true) or a static graph
+ * (false). Dynamic graphs are currently supported only in single-GPU.
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param vertices  If valid, part of the entire set of vertices in the graph to be renumbered.
@@ -1570,8 +1578,12 @@ create_graph_from_edgelist(
  * @return Tuple of the generated graph and optional edge_property_t objects storing the provided
  * edge properties and a renumber map (if @p renumber is true) stored in a vertex_property_t.
  */
-template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
-std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu>,
+template <typename vertex_t,
+          typename edge_t,
+          bool store_transposed,
+          bool multi_gpu,
+          bool dynamic = false>
+std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>,
            std::vector<edge_arithmetic_property_t<edge_t>>,
            std::optional<vertex_property_t<vertex_t, vertex_t>>>
 create_graph(raft::handle_t const& handle,
