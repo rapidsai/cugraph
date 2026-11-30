@@ -54,24 +54,6 @@ def cugraph_call(G, max_iter, tol, alpha, personalization, nstart, pre_vtx_o_wgt
     return sorted_pr
 
 
-# need a different function since the Nx version returns a dictionary
-def nx_cugraph_call(G, max_iter, tol, alpha, personalization, nstart):
-    # cugraph Pagerank Call
-    t1 = time.time()
-    pr = cugraph.pagerank(
-        G,
-        alpha=alpha,
-        max_iter=max_iter,
-        tol=tol,
-        personalization=personalization,
-        nstart=nstart,
-    )
-    t2 = time.time() - t1
-    print("Cugraph Time : " + str(t2))
-
-    return pr
-
-
 # The function selects personalization_perc% of accessible vertices in graph M
 # and randomly assigns them personalization values
 def networkx_call(Gnx, max_iter, tol, alpha, personalization_perc, nnz_vtx):
