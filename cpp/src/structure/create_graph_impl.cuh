@@ -740,7 +740,7 @@ create_graph_from_partitioned_edgelist(
       std::move(edge_partition_offsets),
       std::move(edge_partition_indices),
       std::move(edge_partition_dcs_nzd_vertices),
-      cugraph::graph_meta_t<vertex_t, edge_t, true>{
+      cugraph::detail::graph_meta_t<vertex_t, edge_t, true>{
         meta.number_of_vertices,
         meta.number_of_edges,
         graph_properties,
@@ -1102,7 +1102,7 @@ create_graph_impl(raft::handle_t const& handle,
   if (compressed_v_size < sizeof(vertex_t)) {
     if (!large_edge_buffer_type &&
         cugraph::large_buffer_manager::
-          memory_buffer_initialized()) {  // use the large memory buffer to store temporary splitted
+          memory_buffer_initialized()) {  // use the large memory buffer to store temporary split
                                           // data (right before decompression) if we compress vertex
                                           // IDs (i.e. we expect device memory allocation will fail
                                           // without compression)
@@ -1659,11 +1659,10 @@ create_graph_impl(raft::handle_t const& handle,
       handle,
       std::move(offsets),
       std::move(indices),
-      cugraph::graph_meta_t<vertex_t, edge_t, multi_gpu>{
+      cugraph::detail::graph_meta_t<vertex_t, edge_t, multi_gpu>{
         num_vertices,
         graph_properties,
-        renumber ? std::optional<std::vector<vertex_t>>{meta.segment_offsets} : std::nullopt,
-        meta.hypersparse_degree_offsets}),
+        renumber ? std::optional<std::vector<vertex_t>>{meta.segment_offsets} : std::nullopt}),
     std::move(new_edge_properties),
     renumber ? std::make_optional(vertex_property_t<vertex_t, vertex_t>(
                  std::move(*renumber_map_labels), num_vertices))
