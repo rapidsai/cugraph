@@ -63,7 +63,8 @@ void check_prepared_for(graph_instance_t<vertex_t, edge_t, store_transposed, mul
 template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
 prepared_vertices_instance_t<vertex_t> prepare_vertices_impl(
   graph_instance_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph,
-  std::vector<std::int64_t> const& external_ids)
+  std::vector<std::int64_t> const& external_ids,
+  bool do_expensive_check)
 {
   if (external_ids.empty()) {
     throw std::invalid_argument("prepare_vertices: external_ids must not be empty");
@@ -88,7 +89,7 @@ prepared_vertices_instance_t<vertex_t> prepare_vertices_impl(
     view,
     std::move(external),
     cugraph::vertex_property_view_t<vertex_t, vertex_t const*>(number_map.data(), number_map.size()),
-    /*do_expensive_check=*/false);
+    do_expensive_check);
 
   // Starts must be sorted and unique (required by cugraph::bfs for the frontier overload).
   auto policy = handle.get_thrust_policy();
@@ -119,7 +120,8 @@ template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_
 std::tuple<device_array_t, device_array_t, std::optional<device_array_t>> bfs_impl(
   graph_instance_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph,
   prepared_vertices_instance_t<vertex_t> const& starts,
-  bool compute_predecessors)
+  bool compute_predecessors,
+  bool do_expensive_check)
 {
   if constexpr (store_transposed) {
     throw std::invalid_argument("bfs: requires a graph created with store_transposed=false");
@@ -144,7 +146,7 @@ std::tuple<device_array_t, device_array_t, std::optional<device_array_t>> bfs_im
     /*direction_optimizing=*/false,
     /*depth_limit=*/std::numeric_limits<vertex_t>::max(),
     compute_predecessors,
-    /*do_expensive_check=*/false);
+    do_expensive_check);
 
   // External IDs, one per internal vertex, aligned with distances and predecessors.
   auto vertices = std::make_shared<rmm::device_uvector<vertex_t>>(number_map.size(), stream);
@@ -162,7 +164,7 @@ std::tuple<device_array_t, device_array_t, std::optional<device_array_t>> bfs_im
       predecessor_property->release_buffer(),
       cugraph::vertex_property_view_t<vertex_t, vertex_t const*>(number_map.data(),
                                                                  number_map.size()),
-      /*do_expensive_check=*/false);
+      do_expensive_check);
     predecessors = device_array_t{
       std::make_shared<rmm::device_uvector<vertex_t>>(std::move(unrenumbered))};
   }
@@ -176,7 +178,8 @@ std::tuple<device_array_t, device_array_t, std::optional<device_array_t>> bfs_im
 }  // namespace
 
 std::unique_ptr<prepared_vertices_t> prepare_vertices(graph_t const& graph,
-                                                      std::vector<std::int64_t> const& external_ids)
+                                                      std::vector<std::int64_t> const& external_ids,
+                                                      bool do_expensive_check)
 {
   return std::visit(
     [&](auto const& instance) -> std::unique_ptr<prepared_vertices_t> {
@@ -185,14 +188,17 @@ std::unique_ptr<prepared_vertices_t> prepare_vertices(graph_t const& graph,
         throw std::invalid_argument(
           "prepare_vertices: requires a graph created with store_transposed=false");
       } else {
-        return std::make_unique<prepared_vertices_t>(prepare_vertices_impl(instance, external_ids));
+        return std::make_unique<prepared_vertices_t>(prepare_vertices_impl(instance, external_ids, do_expensive_check));
       }
     },
     graph.impl);
 }
 
 std::tuple<device_array_t, device_array_t, std::optional<device_array_t>>
-bfs(graph_t const& graph, prepared_vertices_t const& starts, bool compute_predecessors)
+bfs(graph_t const& graph,
+    prepared_vertices_t const& starts,
+    bool compute_predecessors,
+    bool do_expensive_check)
 {
   return std::visit(
     [&](auto const& instance)
@@ -202,7 +208,7 @@ bfs(graph_t const& graph, prepared_vertices_t const& starts, bool compute_predec
       if (prepared == nullptr) {
         throw std::invalid_argument("PreparedVertices vertex type does not match the graph");
       }
-      return bfs_impl(instance, *prepared, compute_predecessors);
+      return bfs_impl(instance, *prepared, compute_predecessors, do_expensive_check);
     },
     graph.impl);
 }

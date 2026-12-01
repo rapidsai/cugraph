@@ -237,6 +237,14 @@ struct graph_t {
   {
   }
 
+  // One entry per alternative of variant_t, in variant order: {vertex bits, edge bits,
+  // store_transposed, multi_gpu}. Lets tests check that every compiled specialization is
+  // exercised, so adding an alternative cannot silently skip test coverage.
+  [[nodiscard]] static std::vector<std::tuple<int, int, bool, bool>> compiled_types()
+  {
+    return compiled_types_of(static_cast<variant_t*>(nullptr));
+  }
+
   [[nodiscard]] std::int64_t number_of_vertices() const
   {
     return std::visit(
@@ -253,6 +261,17 @@ struct graph_t {
         return static_cast<std::int64_t>(instance.native.number_of_edges());
       },
       impl);
+  }
+
+ private:
+  template <typename... instances_t>
+  static std::vector<std::tuple<int, int, bool, bool>> compiled_types_of(
+    std::variant<instances_t...>*)
+  {
+    return {{static_cast<int>(sizeof(typename instances_t::vertex_type) * 8),
+             static_cast<int>(sizeof(typename instances_t::edge_type) * 8),
+             instances_t::is_storage_transposed,
+             instances_t::is_multi_gpu}...};
   }
 };
 
@@ -381,18 +400,38 @@ std::unique_ptr<owned_coo_t> copy_from_arrays(
 // matches it. The property vector preserves the order supplied on `coo`. store_transposed selects
 // the BFS orientation (false) or the PageRank orientation (true). Throws std::invalid_argument
 // when multi_gpu is true, and std::runtime_error when `coo` was already consumed.
-std::tuple<std::unique_ptr<graph_t>, std::unique_ptr<edge_properties_t>>
-create_graph(owned_coo_t& coo, bool store_transposed, bool multi_gpu);
+//
+// is_symmetric and is_multigraph are declarations about the edge list, recorded on the graph and
+// trusted by every algorithm. is_symmetric means every edge (u, v) has a matching (v, u), as many
+// times over; self-loops match themselves. is_multigraph=false means no (u, v) pair is listed
+// twice. With do_expensive_check=false nothing verifies them. With do_expensive_check=true
+// libcugraph does, at the cost of sorting the edge list, and throws if a declaration is false.
+// A throw from that check happens after the COO is consumed.
+std::tuple<std::unique_ptr<graph_t>, std::unique_ptr<edge_properties_t>> create_graph(
+  owned_coo_t& coo,
+  bool store_transposed,
+  bool multi_gpu,
+  bool is_symmetric,
+  bool is_multigraph,
+  bool do_expensive_check);
 
+// do_expensive_check, here and on every algorithm below, is forwarded to the libcugraph calls that
+// accept it. It validates arguments at the cost of extra passes over the data. For prepare_vertices
+// it makes libcugraph reject an ID missing from the graph (as a library error, not the
+// invalid_argument raised when the flag is off) and check the number map for duplicates.
 std::unique_ptr<prepared_vertices_t> prepare_vertices(graph_t const& graph,
-                                                      std::vector<std::int64_t> const& external_ids);
+                                                      std::vector<std::int64_t> const& external_ids,
+                                                      bool do_expensive_check);
 
 // (vertices, distances, predecessors). vertices[i] is the external ID of internal vertex i.
 // distances[i] is the hop count; unreached vertices hold numeric_limits<vertex_t>::max().
 // predecessors[i] is the external ID of the BFS parent, or -1 for starts and unreached vertices.
 // predecessors is std::nullopt unless compute_predecessors is true.
 std::tuple<device_array_t, device_array_t, std::optional<device_array_t>>
-bfs(graph_t const& graph, prepared_vertices_t const& starts, bool compute_predecessors);
+bfs(graph_t const& graph,
+    prepared_vertices_t const& starts,
+    bool compute_predecessors,
+    bool do_expensive_check);
 
 // (vertices, pageranks, iterations, converged). vertices[i] is the external ID of internal
 // vertex i. pageranks[i] is the score of that vertex. Requires store_transposed=true. `weights`
@@ -404,7 +443,27 @@ std::tuple<device_array_t, device_array_t, std::size_t, bool> pagerank(
   std::optional<edge_property_t> weights,
   double alpha,
   double epsilon,
-  std::size_t max_iterations);
+  std::size_t max_iterations,
+  bool do_expensive_check);
+
+// (vertices, clusters, num_levels, modularity). vertices[i] is the external ID of internal vertex
+// i and clusters[i] is the cluster of that vertex, a dense label in [0, number of clusters) of the
+// graph's vertex type. Requires store_transposed=false and a graph created with is_symmetric=true
+// (the declaration is checked here; whether it is true is checked by create_graph's
+// do_expensive_check). `weights` is one element of the edge-property vector from create_graph(),
+// float32 or float64; std::nullopt gives every edge
+// weight 1 and runs in float32. modularity is that of the returned clustering at `resolution`.
+// rng_state is advanced in place. max_level must be at least 1; resolution and theta must be
+// positive and finite. theta currently has no effect: libcugraph's randomized refinement, which it
+// controls, is disabled.
+std::tuple<device_array_t, device_array_t, std::size_t, double> leiden(
+  graph_t const& graph,
+  rng_state_t& rng_state,
+  std::optional<edge_property_t> weights,
+  std::size_t max_level,
+  double resolution,
+  double theta,
+  bool do_expensive_check);
 
 // (sources, destinations, hops, sampled properties, label offsets). Parameter order matches
 // cugraph::neighbor_sample: rng_state, edge weight, id, type, start time, end time, bias,

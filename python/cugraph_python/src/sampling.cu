@@ -21,6 +21,7 @@
 
 #include <rmm/exec_policy.hpp>
 
+#include <thrust/count.h>
 #include <thrust/transform.h>
 
 #include <algorithm>
@@ -460,9 +461,10 @@ neighbor_sample_result_t neighbor_sample_call(
   auto labels = cugraph::vertex_property_view_t<vertex_t, vertex_t const*>(number_map.data(),
                                                                            number_map.size());
   auto external_sources =
-    cugraph::unrenumber_int_vertices(handle, view, std::move(sources), labels, false);
-  auto external_destinations =
-    cugraph::unrenumber_int_vertices(handle, view, std::move(destinations), labels, false);
+    cugraph::unrenumber_int_vertices(
+      handle, view, std::move(sources), labels, request.do_expensive_check);
+  auto external_destinations = cugraph::unrenumber_int_vertices(
+    handle, view, std::move(destinations), labels, request.do_expensive_check);
 
   std::optional<device_array_t> hop_array;
   if (hops) {
@@ -750,6 +752,31 @@ neighbor_sample_result_t neighbor_sample_impl(
     auto view              = graph.native.view();
     auto const& number_map = *graph.number_map;
 
+    // Checked here rather than in libcugraph, which does not check graph edge types against
+    // num_edge_types on this path (test_findings.py, FINDING 11). Gated by do_expensive_check and
+    // one pass over each edge partition, like libcugraph's own checks.
+    if (do_expensive_check && roles.edge_type.property != nullptr && num_edge_types) {
+      auto types = view_as<std::int32_t>(*roles.edge_type.property);
+      if (types) {
+        auto const bound = static_cast<std::int32_t>(*num_edge_types);
+        for (std::size_t i = 0; i < types->value_firsts().size(); ++i) {
+          auto const count = static_cast<std::size_t>(types->edge_counts()[i]);
+          if (count == 0) { continue; }
+          auto first        = types->value_firsts()[i];
+          auto out_of_range = thrust::count_if(handle.get_thrust_policy(),
+                                               first,
+                                               first + count,
+                                               [bound] __device__(std::int32_t type) {
+                                                 return type < 0 || type >= bound;
+                                               });
+          if (out_of_range != 0) {
+            throw std::invalid_argument(
+              "neighbor_sample: edge types must lie in [0, num_edge_types)");
+          }
+        }
+      }
+    }
+
     auto host_starts = narrow_ids<vertex_t>(starting_vertices, "neighbor_sample: a starting vertex ID");
     rmm::device_uvector<vertex_t> external(host_starts.size(), stream);
     raft::copy(external.data(), host_starts.data(), host_starts.size(), stream);
@@ -759,7 +786,7 @@ neighbor_sample_result_t neighbor_sample_impl(
       std::move(external),
       cugraph::vertex_property_view_t<vertex_t, vertex_t const*>(number_map.data(),
                                                                  number_map.size()),
-      /*do_expensive_check=*/false);
+      do_expensive_check);
 
     std::vector<vertex_t> host_internal(internal.size());
     raft::copy(host_internal.data(), internal.data(), internal.size(), stream);

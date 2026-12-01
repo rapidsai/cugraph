@@ -1,51 +1,68 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for edge properties returned by graph construction."""
+"""The edge-property list that graph construction returns alongside the graph.
+
+Validation of weights and property arrays is in tests/contract/test_input_validation.py, and the
+rule that a property belongs to its graph is in tests/contract/test_object_binding.py.
+"""
 
 import pytest
 
-from testing_utils import device_float32, device_int32
+import numpy as np
 
-cp = pytest.importorskip("cupy")
+from graphs import ZOO
+from registry import build_graph
+from testing_utils import device_array, to_host
+
 cg = pytest.importorskip("cugraph_python")
 
 
-def test_copy_from_arrays_rejects_bad_weights():
-    ctx = cg.Context()
-    src = device_int32([10, 20])
-    dst = device_int32([20, 10])
-
-    with pytest.raises(ValueError):
-        cg.copy_from_arrays(ctx, src, dst, device_float32([1.0]))
-    with pytest.raises(ValueError):
-        cg.copy_from_arrays(ctx, src, dst, device_int32([1, 1]))
-
-
-def test_empty_edge_properties_reject_indexing():
-    ctx = cg.Context()
-    _graph, properties = cg.create_graph(
-        cg.copy_from_arrays(ctx, device_int32([10]), device_int32([20]))
-    )
-
+def test_no_weights_means_no_properties(ctx):
+    _, properties = build_graph(ctx, ZOO["path"], np.int32, None, False)
     assert len(properties) == 0
     with pytest.raises(IndexError):
         properties[0]
 
 
-def test_edge_property_keeps_context_alive():
-    ctx = cg.Context()
-    graph, properties = cg.create_graph(
-        cg.copy_from_arrays(
-            ctx,
-            device_int32([10, 20, 30]),
-            device_int32([20, 30, 10]),
-            device_float32([1.0, 1.0, 1.0]),
-        ),
-        store_transposed=True,
+@pytest.mark.parametrize(
+    "weight_dtype", [np.float32, np.float64], ids=lambda d: np.dtype(d).name
+)
+def test_weights_become_one_property(ctx, weight_dtype):
+    _, properties = build_graph(
+        ctx, ZOO["path"].with_weights(), np.int32, weight_dtype, False
     )
-    weights = properties[0]
-    del properties, ctx
+    assert len(properties) == 1
 
-    _vertices, _scores, _iterations, converged = cg.pagerank(graph, weights)
-    assert converged
+
+def test_edge_properties_keep_the_order_they_were_given_in(ctx):
+    sources, destinations = (
+        device_array([0, 1], np.int32),
+        device_array([1, 2], np.int32),
+    )
+    coo = cg.copy_from_arrays(
+        ctx,
+        sources,
+        destinations,
+        edge_properties=[
+            device_array([7, 8], np.int32),
+            device_array([0.5, 1.5], np.float32),
+        ],
+    )
+    graph, properties = cg.create_graph(coo)
+    assert len(properties) == 2
+
+    # Sampled columns follow the order of the properties container.
+    *_, sampled, _ = cg.neighbor_sample(
+        graph,
+        cg.RngState(0),
+        starting_vertices=[0, 1],
+        fan_out=[1],
+        edge_properties=properties,
+    )
+    assert [to_host(column).dtype for column in sampled] == [
+        np.dtype("int32"),
+        np.dtype("float32"),
+    ]
+    assert sorted(to_host(sampled[0]).tolist()) == [7, 8]
+    assert sorted(to_host(sampled[1]).tolist()) == [0.5, 1.5]

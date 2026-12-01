@@ -11,6 +11,7 @@ nanobind_add_module(
   construction.cu
   traversal.cu
   link_analysis.cu
+  community.cu
   sampling.cu
 )
 

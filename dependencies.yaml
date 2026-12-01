@@ -277,11 +277,16 @@ files:
   py_test_cugraph_python:
     output: pyproject
     pyproject_dir: python/cugraph_python
+    matrix:
+      cuda_suffixed: ["false"]
+      use_cuda_wheels: ["true"]
     extras:
       table: project.optional-dependencies
       key: test
     includes:
+      - depends_on_rmm
       - test_python_common
+      - test_python_cugraph_python
       - test_python_pylibcugraph
 channels:
   - rapidsai-nightly
@@ -628,6 +633,13 @@ dependencies:
           - *notebook
           - *pandas
           - *scipy
+  # Oracles (scipy, networkx) and leak checks (rmm) used by python/cugraph_python tests.
+  test_python_cugraph_python:
+    common:
+      - output_types: [conda, pyproject, requirements, constraints]
+        packages:
+          - *networkx
+          - *numpy
   test_python_pylibcugraph:
     common:
       - output_types: [conda, pyproject, requirements, constraints]

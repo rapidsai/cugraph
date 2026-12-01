@@ -98,8 +98,8 @@ std::unique_ptr<owned_coo_t> copy_from_arrays_impl(
 // compiled for single-GPU. multi_gpu=true is the extension point. The two orientations are
 // different types, so each arm wraps its instance before returning.
 template <typename vertex_t, typename functor_t>
-std::tuple<std::unique_ptr<graph_t>, std::unique_ptr<edge_properties_t>>
-dispatch_graph(bool store_transposed, bool multi_gpu, functor_t& functor)
+std::tuple<std::unique_ptr<graph_t>, std::unique_ptr<edge_properties_t>> dispatch_graph(
+  bool store_transposed, bool multi_gpu, functor_t& functor)
 {
   if (multi_gpu) {
     throw std::invalid_argument("create_graph: multi_gpu=true is not instantiated");
@@ -117,7 +117,9 @@ dispatch_graph(bool store_transposed, bool multi_gpu, functor_t& functor)
 template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
 std::pair<graph_instance_t<vertex_t, edge_t, store_transposed, multi_gpu>,
           std::shared_ptr<edge_properties_state_t<edge_t>>>
-create_graph_impl(owned_coo_instance_t<vertex_t>& coo)
+create_graph_impl(owned_coo_instance_t<vertex_t>& coo,
+                  cugraph::graph_properties_t graph_properties,
+                  bool do_expensive_check)
 {
   // take() marks the COO consumed before any buffer moves. If anything below throws, the COO
   // stays consumed and cannot be retried.
@@ -132,11 +134,11 @@ create_graph_impl(owned_coo_instance_t<vertex_t>& coo)
       std::move(sources),
       std::move(destinations),
       std::move(edge_properties),
-      cugraph::graph_properties_t{false, false},
+      graph_properties,
       /*renumber=*/true,
       std::nullopt,
       std::nullopt,
-      /*do_expensive_check=*/false);
+      do_expensive_check);
 
   // Renumbering is always on in this prototype, so the number map is always present.
   std::optional<rmm::device_uvector<vertex_t>> owned_number_map{};
@@ -163,12 +165,15 @@ create_graph_impl(owned_coo_instance_t<vertex_t>& coo)
 template <typename vertex_t>
 struct build_graph_t {
   owned_coo_instance_t<vertex_t>& coo;
+  cugraph::graph_properties_t graph_properties;
+  bool do_expensive_check;
 
   template <typename vertex_type_t, typename edge_t, bool store_transposed, bool multi_gpu>
   auto operator()()
   {
     static_assert(std::is_same_v<vertex_type_t, vertex_t>);
-    return create_graph_impl<vertex_type_t, edge_t, store_transposed, multi_gpu>(coo);
+    return create_graph_impl<vertex_type_t, edge_t, store_transposed, multi_gpu>(
+      coo, graph_properties, do_expensive_check);
   }
 };
 
@@ -230,12 +235,18 @@ std::unique_ptr<owned_coo_t> copy_from_arrays(
 }
 
 std::tuple<std::unique_ptr<graph_t>, std::unique_ptr<edge_properties_t>>
-create_graph(owned_coo_t& coo, bool store_transposed, bool multi_gpu)
+create_graph(owned_coo_t& coo,
+             bool store_transposed,
+             bool multi_gpu,
+             bool is_symmetric,
+             bool is_multigraph,
+             bool do_expensive_check)
 {
   return std::visit(
     [&](auto& instance) -> std::tuple<std::unique_ptr<graph_t>, std::unique_ptr<edge_properties_t>> {
       using vertex_t = typename std::decay_t<decltype(instance)>::vertex_type;
-      build_graph_t<vertex_t> builder{instance};
+      build_graph_t<vertex_t> builder{
+        instance, cugraph::graph_properties_t{is_symmetric, is_multigraph}, do_expensive_check};
       return dispatch_graph<vertex_t>(store_transposed, multi_gpu, builder);
     },
     coo.impl);

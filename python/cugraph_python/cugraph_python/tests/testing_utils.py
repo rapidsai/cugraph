@@ -8,27 +8,30 @@ import pytest
 cp = pytest.importorskip("cupy")
 
 
-def device_ints(values, dtype):
+def device_array(values, dtype):
+    """Copy host values to the device. Synchronizes first, as copy_from_arrays requires."""
     cp.cuda.get_current_stream().synchronize()
     return cp.asarray(values, dtype=dtype)
 
 
+def device_ints(values, dtype):
+    return device_array(values, dtype)
+
+
 def device_int32(values):
-    return device_ints(values, cp.int32)
+    return device_array(values, cp.int32)
 
 
 def device_int64(values):
-    return device_ints(values, cp.int64)
+    return device_array(values, cp.int64)
 
 
 def device_float32(values):
-    cp.cuda.get_current_stream().synchronize()
-    return cp.asarray(values, dtype=cp.float32)
+    return device_array(values, cp.float32)
 
 
 def device_float64(values):
-    cp.cuda.get_current_stream().synchronize()
-    return cp.asarray(values, dtype=cp.float64)
+    return device_array(values, cp.float64)
 
 
 def to_host(device_array):

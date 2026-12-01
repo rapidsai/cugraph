@@ -1,31 +1,35 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for vertex preparation (external to internal ID translation)."""
+"""Vertex preparation: accepted input forms. Rejections are in tests/contract."""
 
 import pytest
 
-from testing_utils import device_int32
+import numpy as np
+
+from graphs import HostGraph
+from registry import build_graph
+from testing_utils import device_array, to_host
 
 cp = pytest.importorskip("cupy")
 cg = pytest.importorskip("cugraph_python")
 
-
-def test_prepare_rejects_unknown_vertex():
-    ctx = cg.Context()
-    graph, _properties = cg.create_graph(
-        cg.copy_from_arrays(ctx, device_int32([10]), device_int32([20]))
-    )
-
-    with pytest.raises(ValueError):
-        cg.prepare_vertices(graph, [999])
+CHAIN = HostGraph.from_edges("chain", [(10, 20), (20, 30), (30, 40)])
 
 
-def test_prepare_rejects_id_outside_vertex_type():
-    ctx = cg.Context()
-    graph, _properties = cg.create_graph(
-        cg.copy_from_arrays(ctx, device_int32([0]), device_int32([1]))
-    )
-
-    with pytest.raises(ValueError):
-        cg.prepare_vertices(graph, [2**31])
+@pytest.mark.parametrize(
+    "make_ids",
+    [
+        pytest.param(lambda: [10, 20], id="list"),
+        pytest.param(lambda: (10, 20), id="tuple"),
+        pytest.param(lambda: np.array([10, 20]), id="numpy"),
+        pytest.param(lambda: device_array([10, 20], np.int32), id="device_int32"),
+        pytest.param(lambda: device_array([10, 20], np.int64), id="device_int64"),
+    ],
+)
+def test_ids_may_be_given_in_any_array_like_form(ctx, make_ids):
+    graph, _ = build_graph(ctx, CHAIN, np.int32, None, False)
+    vertices, distances, _ = cg.bfs(graph, cg.prepare_vertices(graph, make_ids()))
+    reached = dict(zip(to_host(vertices).tolist(), to_host(distances).tolist()))
+    assert reached[10] == reached[20] == 0
+    assert reached[30] == 1 and reached[40] == 2

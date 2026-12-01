@@ -14,10 +14,16 @@ Construction
     cp.cuda.get_current_stream().synchronize()
     coo = cg.copy_from_arrays(context, sources, destinations, weights)  # copies; inputs stay valid
     graph, properties = cg.create_graph(coo, store_transposed=True)
+    graph, properties = cg.create_graph(coo, is_symmetric=True, do_expensive_check=True)
 
     - Vertex and edge IDs are int32 or int64, and the edge type matches the vertex type.
       store_transposed=False builds the orientation BFS uses. store_transposed=True builds the
-      orientation PageRank uses. multi_gpu=True is rejected. Graphs are directed and simple.
+      orientation PageRank uses. multi_gpu=True is rejected. Graphs are directed by default.
+    - is_symmetric and is_multigraph declare facts about the edge list that algorithms rely on.
+      is_symmetric=True promises every edge (u, v) has a matching (v, u). is_multigraph=False
+      (the default) promises no pair is listed twice. They are trusted, not verified, unless
+      do_expensive_check=True, which has libcugraph sort the edge list and raise if a
+      declaration is false. Use it while developing, or on input you do not control.
     - weights is an optional float32 or float64 array, one value per edge. edge_properties is an
       optional list of int32, int64, float32, or float64 arrays in caller order. The returned
       property vector keeps that order.
@@ -64,6 +70,29 @@ PageRank
     - Pass the weight property explicitly. Omitting it treats every edge weight as 1 and returns
       float32 scores. A float32 property returns float32 scores, and a float64 property returns
       float64 scores. No personalization vector.
+
+Leiden
+    vertices, clusters, num_levels, modularity = cg.leiden(graph, cg.RngState(0), properties[0])
+    cp.from_dlpack(clusters)                     # aligned with vertices
+
+    - The graph must be created with store_transposed=False and is_symmetric=True: the
+      algorithm is defined for undirected graphs, so list every edge in both directions. Leiden
+      raises ValueError for a graph not declared symmetric. It trusts the declaration; pass
+      do_expensive_check=True to create_graph to have it verified.
+    - vertices[i] is the external ID of internal vertex i. clusters[i] is the cluster of that
+      vertex: a dense label in [0, k) for k clusters, with the dtype of the vertex type. Labels
+      carry no meaning beyond grouping, and they change from run to run for a different seed.
+    - modularity is the modularity of the returned clustering at the given resolution, computed
+      over the graph with every listed edge counted once in each direction it is listed.
+    - Pass the weight property explicitly. Omitting it gives every edge weight 1 and runs in
+      float32. A float32 or float64 property runs in that precision. Parallel edges add their
+      weights.
+    - RngState is advanced by each call; one seed gives one clustering, and different seeds can
+      differ on larger graphs. max_level must be at least 1. resolution and theta must be positive
+      and finite. theta currently has no effect: libcugraph has disabled the randomized
+      refinement it controls. It is accepted so that callers need not change when that returns.
+    - Communities are not guaranteed to be connected (libcugraph returns a few disconnected ones
+      at some resolutions; see tests/contract/test_findings.py).
 
 Neighbor sampling
     rng = cg.RngState(0)
@@ -115,12 +144,14 @@ __all__ = [
     "prepare_vertices",
     "bfs",
     "pagerank",
+    "leiden",
     "neighbor_sample",
     "SamplingOptions",
     "RngState",
     "DeviceArray",
     "EdgeProperties",
     "EdgeProperty",
+    "compiled_graph_types",
 ]
 
 
@@ -129,6 +160,7 @@ RngState = _native.RngState
 DeviceArray = _native.DeviceArray
 EdgeProperties = _native.EdgeProperties
 EdgeProperty = _native.EdgeProperty
+compiled_graph_types = _native.compiled_graph_types
 
 
 def make_cycle_coo(context, size):
@@ -156,41 +188,116 @@ def copy_from_arrays(context, sources, destinations, weights=None, *, edge_prope
     return _native.copy_from_arrays(context, sources, destinations, edge_properties)
 
 
-def create_graph(coo, *, store_transposed=False, multi_gpu=False):
+def create_graph(
+    coo,
+    *,
+    store_transposed=False,
+    multi_gpu=False,
+    is_symmetric=False,
+    is_multigraph=False,
+    do_expensive_check=False,
+):
     """Build a graph from an OwnedCOO, consuming it.
 
     Returns (graph, properties). properties is in the order the COO carried them, and is empty
     when the COO had none. The vertex dtype of the COO selects int32 or int64. The edge type
     matches. store_transposed=False is the BFS orientation. store_transposed=True is the PageRank
     orientation. multi_gpu=True is rejected and does not consume the COO.
+
+    is_symmetric and is_multigraph are declarations that algorithms trust. With
+    do_expensive_check=True libcugraph verifies them and raises if a
+    declaration is false; the COO is consumed by then. Leiden requires is_symmetric=True.
     """
-    return _native.create_graph(coo, store_transposed, multi_gpu)
+    return _native.create_graph(
+        coo,
+        store_transposed,
+        multi_gpu,
+        bool(is_symmetric),
+        bool(is_multigraph),
+        bool(do_expensive_check),
+    )
 
 
-def prepare_vertices(graph, external_ids):
-    """Translate external vertex IDs to internal IDs for this graph."""
-    return _native.prepare_vertices(graph, [int(v) for v in external_ids])
+def prepare_vertices(graph, external_ids, *, do_expensive_check=False):
+    """Translate external vertex IDs to internal IDs for this graph.
+
+    An ID that is not in the graph raises ValueError. With do_expensive_check=True libcugraph
+    also checks the translation and raises RuntimeError for such an ID instead (the message
+    includes a build path; see FINDING 7).
+    """
+    return _native.prepare_vertices(
+        graph, [int(v) for v in external_ids], bool(do_expensive_check)
+    )
 
 
-def bfs(graph, starts, *, compute_predecessors=False):
+def bfs(graph, starts, *, compute_predecessors=False, do_expensive_check=False):
     """Breadth-first search from prepared start vertices.
 
     Returns (vertices, distances, predecessors). predecessors is None unless requested.
     vertices[i] is the external ID of internal vertex i, in number-map order.
-    The graph must be created with store_transposed=False.
+    The graph must be created with store_transposed=False. The flag is accepted for symmetry with
+    the other entry points, but for these inputs libcugraph's BFS checks cannot fail, so it has no
+    effect today.
     """
-    return _native.bfs(graph, starts, compute_predecessors)
+    return _native.bfs(graph, starts, compute_predecessors, bool(do_expensive_check))
 
 
-def pagerank(graph, weights=None, *, alpha=0.85, epsilon=1.0e-5, max_iterations=500):
+def pagerank(
+    graph,
+    weights=None,
+    *,
+    alpha=0.85,
+    epsilon=1.0e-5,
+    max_iterations=500,
+    do_expensive_check=False,
+):
     """PageRank on a graph created with store_transposed=True.
 
     Returns (vertices, pageranks, iterations, converged). vertices[i] is the external ID of
     internal vertex i. pageranks[i] is the score of that vertex. weights is an EdgeProperty from
     this graph, or None. The score dtype matches that property, and is float32 when weights is
-    omitted.
+    omitted. do_expensive_check=True makes libcugraph reject negative edge weights, which are
+    otherwise accepted and give meaningless scores (FINDING 3).
     """
-    return _native.pagerank(graph, weights, float(alpha), float(epsilon), int(max_iterations))
+    return _native.pagerank(
+        graph,
+        weights,
+        float(alpha),
+        float(epsilon),
+        int(max_iterations),
+        bool(do_expensive_check),
+    )
+
+
+def leiden(
+    graph,
+    rng_state,
+    weights=None,
+    *,
+    max_level=100,
+    resolution=1.0,
+    theta=1.0,
+    do_expensive_check=False,
+):
+    """Leiden community detection on a graph created with store_transposed=False and
+    is_symmetric=True (ValueError otherwise).
+
+    Returns (vertices, clusters, num_levels, modularity). vertices[i] is the external ID of
+    internal vertex i and clusters[i] is its cluster, a dense label in [0, k). weights is an
+    EdgeProperty from this graph, or None for unit weights. rng_state is an RngState and is
+    advanced in place. Whether the edge list really is symmetric is verified by create_graph's
+    do_expensive_check, not here. The flag is accepted, but libcugraph's Leiden has no checks
+    behind it, so it has no effect (FINDING 10).
+    """
+    return _native.leiden(
+        graph,
+        rng_state,
+        weights,
+        int(max_level),
+        float(resolution),
+        float(theta),
+        bool(do_expensive_check),
+    )
 
 
 def _enum_value(names, value, what):

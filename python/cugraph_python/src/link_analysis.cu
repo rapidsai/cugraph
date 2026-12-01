@@ -26,7 +26,8 @@ std::tuple<device_array_t, device_array_t, std::size_t, bool> pagerank_with_weig
   std::optional<cugraph::edge_property_view_t<edge_t, weight_t const*>> edge_weight_view,
   double alpha,
   double epsilon,
-  std::size_t max_iterations)
+  std::size_t max_iterations,
+  bool do_expensive_check)
 {
   static_assert(store_transposed, "pagerank reads a transposed graph");
 
@@ -47,7 +48,7 @@ std::tuple<device_array_t, device_array_t, std::size_t, bool> pagerank_with_weig
       static_cast<weight_t>(alpha),
       static_cast<weight_t>(epsilon),
       max_iterations,
-      /*do_expensive_check=*/false);
+      do_expensive_check);
 
   auto vertices = std::make_shared<rmm::device_uvector<vertex_t>>(number_map.size(), stream);
   raft::copy(vertices->data(), number_map.data(), number_map.size(), stream);
@@ -65,7 +66,8 @@ std::tuple<device_array_t, device_array_t, std::size_t, bool> pagerank_impl(
   std::optional<edge_property_t> const& weights,
   double alpha,
   double epsilon,
-  std::size_t max_iterations)
+  std::size_t max_iterations,
+  bool do_expensive_check)
 {
   if constexpr (!store_transposed) {
     throw std::invalid_argument("pagerank: requires a graph created with store_transposed=true");
@@ -77,7 +79,8 @@ std::tuple<device_array_t, device_array_t, std::size_t, bool> pagerank_impl(
       std::optional<cugraph::edge_property_view_t<edge_t, float const*>>{},
       alpha,
       epsilon,
-      max_iterations);
+      max_iterations,
+      do_expensive_check);
   } else {
     auto const* handle = std::get_if<edge_property_handle_t<edge_t>>(&weights->impl);
     if (handle == nullptr) {
@@ -95,7 +98,12 @@ std::tuple<device_array_t, device_array_t, std::size_t, bool> pagerank_impl(
           using weight_t = typename property_t::value_type;
           if constexpr (std::is_same_v<weight_t, float> || std::is_same_v<weight_t, double>) {
             return pagerank_with_weights<weight_t>(
-              graph, std::make_optional(property.view()), alpha, epsilon, max_iterations);
+              graph,
+                                                std::make_optional(property.view()),
+                                                alpha,
+                                                epsilon,
+                                                max_iterations,
+                                                do_expensive_check);
           } else {
             throw std::invalid_argument("pagerank: edge weights must be float32 or float64");
           }
@@ -112,11 +120,12 @@ std::tuple<device_array_t, device_array_t, std::size_t, bool> pagerank(
   std::optional<edge_property_t> weights,
   double alpha,
   double epsilon,
-  std::size_t max_iterations)
+  std::size_t max_iterations,
+  bool do_expensive_check)
 {
   return std::visit(
     [&](auto const& instance) -> std::tuple<device_array_t, device_array_t, std::size_t, bool> {
-      return pagerank_impl(instance, weights, alpha, epsilon, max_iterations);
+      return pagerank_impl(instance, weights, alpha, epsilon, max_iterations, do_expensive_check);
     },
     graph.impl);
 }

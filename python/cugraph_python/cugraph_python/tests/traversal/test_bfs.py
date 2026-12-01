@@ -1,162 +1,110 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for breadth-first search."""
+"""Breadth-first search semantics, checked by hand on small graphs.
+
+Correctness over many graphs, dtypes and ID patterns is covered by tests/contract against an
+independent oracle. These tests state the documented behavior in cases small enough to verify by
+eye: the sentinels, directedness, and how starting vertices combine.
+"""
+
+import pytest
 
 import numpy as np
-import pytest
-from testing_utils import device_float64, device_int32, device_int64, to_host
 
-cp = pytest.importorskip("cupy")
+from graphs import HostGraph
+from registry import build_graph
+from testing_utils import to_host
+
 cg = pytest.importorskip("cugraph_python")
 
 INT32_MAX = np.iinfo(np.int32).max
 
+# 0 fans out to 1..4; 1 and 2 both lead to 5; 5 leads to 6. Vertices 3, 4 and 6 are dead ends.
+FAN = HostGraph.from_edges(
+    "fan", [(0, 1), (0, 2), (0, 3), (0, 4), (1, 5), (2, 5), (5, 6)]
+)
 
-def test_bfs_small_directed_graph():
-    ctx = cg.Context()
-    src = device_int32([10, 20, 10])
-    dst = device_int32([20, 30, 40])
-    graph, _properties = cg.create_graph(cg.copy_from_arrays(ctx, src, dst))
 
-    starts = cg.prepare_vertices(graph, [10])
-    vertices, distances, predecessors = cg.bfs(graph, starts, compute_predecessors=True)
+def _bfs(ctx, host, starts, predecessors=True, vertex_dtype=np.int32):
+    graph, _ = build_graph(ctx, host, vertex_dtype, None, False)
+    vertices, distances, preds = cg.bfs(
+        graph, cg.prepare_vertices(graph, starts), compute_predecessors=predecessors
+    )
+    vertices, distances = to_host(vertices).tolist(), to_host(distances).tolist()
+    if preds is None:
+        return dict(zip(vertices, distances)), None
+    return dict(zip(vertices, distances)), dict(zip(vertices, to_host(preds).tolist()))
 
-    vertices = to_host(vertices)
-    distances = to_host(distances)
-    predecessors = to_host(predecessors)
-    got = {
-        int(v): (int(d), int(p)) for v, d, p in zip(vertices, distances, predecessors)
+
+def test_distances_and_predecessors_on_a_small_graph(ctx):
+    host = HostGraph.from_edges("small", [(10, 20), (20, 30), (10, 40)])
+    distances, predecessors = _bfs(ctx, host, [10])
+    assert distances == {10: 0, 20: 1, 30: 2, 40: 1}
+    assert predecessors == {10: -1, 20: 10, 30: 20, 40: 10}
+
+
+def test_edges_are_followed_in_their_direction_only(ctx):
+    distances, _ = _bfs(ctx, FAN, [5])
+    assert distances == {
+        0: INT32_MAX,
+        1: INT32_MAX,
+        2: INT32_MAX,
+        3: INT32_MAX,
+        4: INT32_MAX,
+        5: 0,
+        6: 1,
     }
 
-    assert got == {10: (0, -1), 20: (1, 10), 30: (2, 20), 40: (1, 10)}
+
+def test_unreached_vertices_are_reported_with_the_sentinel_and_no_predecessor(ctx):
+    distances, predecessors = _bfs(ctx, FAN, [6])
+    assert distances[6] == 0
+    assert all(d == INT32_MAX for v, d in distances.items() if v != 6)
+    assert all(p == -1 for p in predecessors.values())
 
 
-def test_bfs_directed_edges_limit_reachability():
-    ctx = cg.Context()
-    src = device_int32([10, 20, 10])
-    dst = device_int32([20, 30, 40])
-    graph, _properties = cg.create_graph(cg.copy_from_arrays(ctx, src, dst))
-
-    starts = cg.prepare_vertices(graph, [30])
-    vertices, distances, predecessors = cg.bfs(graph, starts)
-
-    vertices = to_host(vertices)
-    distances = to_host(distances)
-    got = {int(v): int(d) for v, d in zip(vertices, distances)}
-
-    assert got == {10: INT32_MAX, 20: INT32_MAX, 30: 0, 40: INT32_MAX}
+def test_predecessors_are_omitted_unless_requested(ctx):
+    _, predecessors = _bfs(ctx, FAN, [0], predecessors=False)
     assert predecessors is None
 
 
-def test_result_outlives_graph_and_context():
-    ctx = cg.Context()
-    src = device_int32([10, 20])
-    dst = device_int32([20, 30])
-    graph, _properties = cg.create_graph(cg.copy_from_arrays(ctx, src, dst))
-    vertices, distances, predecessors = cg.bfs(graph, cg.prepare_vertices(graph, [10]))
-
-    vertices_array = cp.from_dlpack(vertices)
-    del vertices, distances, predecessors, graph, ctx
-
-    assert sorted(cp.asnumpy(vertices_array).tolist()) == [10, 20, 30]
+def test_the_sentinel_is_the_maximum_of_the_vertex_type(ctx):
+    distances, _ = _bfs(ctx, FAN, [6], vertex_dtype=np.int64)
+    assert distances[0] == np.iinfo(np.int64).max
 
 
-def test_bfs_rejects_starts_from_another_graph():
-    ctx = cg.Context()
-    g1, _p1 = cg.create_graph(
-        cg.copy_from_arrays(ctx, device_int32([10]), device_int32([20]))
-    )
-    g2, _p2 = cg.create_graph(
-        cg.copy_from_arrays(ctx, device_int32([10]), device_int32([20]))
-    )
-
-    starts = cg.prepare_vertices(g1, [10])
-
-    with pytest.raises(ValueError):
-        cg.bfs(g2, starts)
-
-
-def test_int64_graph_bfs_and_dtype():
-    ctx = cg.Context()
-    src = device_int64([10, 20, 10])
-    dst = device_int64([20, 30, 40])
-    graph, _properties = cg.create_graph(cg.copy_from_arrays(ctx, src, dst))
-    vertices, distances, predecessors = cg.bfs(
-        graph, cg.prepare_vertices(graph, [10]), compute_predecessors=True
-    )
-
-    vertices = cp.from_dlpack(vertices)
-    distances = cp.from_dlpack(distances)
-    predecessors = cp.from_dlpack(predecessors)
-    assert vertices.dtype == cp.int64
-    assert distances.dtype == cp.int64
-    assert predecessors.dtype == cp.int64
-
-    got = {
-        int(v): (int(d), int(p))
-        for v, d, p in zip(
-            cp.asnumpy(vertices), cp.asnumpy(distances), cp.asnumpy(predecessors)
-        )
+def test_several_starts_give_the_distance_to_the_nearest(ctx):
+    distances, predecessors = _bfs(ctx, FAN, [1, 2])
+    assert distances == {
+        0: INT32_MAX,
+        1: 0,
+        2: 0,
+        3: INT32_MAX,
+        4: INT32_MAX,
+        5: 1,
+        6: 2,
     }
-    assert got == {10: (0, -1), 20: (1, 10), 30: (2, 20), 40: (1, 10)}
+    assert predecessors[5] in {1, 2}
+    assert predecessors[6] == 5
 
 
-def test_int64_unreached_distance_is_int64_max():
-    ctx = cg.Context()
-    graph, _properties = cg.create_graph(
-        cg.copy_from_arrays(ctx, device_int64([10, 20, 10]), device_int64([20, 30, 40]))
+def test_a_repeated_start_is_the_same_as_one_start(ctx):
+    assert _bfs(ctx, FAN, [1, 1]) == _bfs(ctx, FAN, [1])
+
+
+def test_prepared_starts_can_be_reused(ctx):
+    graph, _ = build_graph(ctx, FAN, np.int32, None, False)
+    starts = cg.prepare_vertices(graph, [0])
+    first = to_host(cg.bfs(graph, starts)[1]).tolist()
+    second = to_host(cg.bfs(graph, starts)[1]).tolist()
+    assert first == second
+
+
+def test_weights_do_not_change_the_hop_count(ctx):
+    weighted = HostGraph(
+        "w", FAN.sources, FAN.destinations, np.array([9, 1, 1, 1, 1, 1, 1.0])
     )
-    vertices, distances, predecessors = cg.bfs(graph, cg.prepare_vertices(graph, [30]))
-    assert predecessors is None
-    vertices = to_host(vertices)
-    distances = to_host(distances)
-    got = {int(v): int(d) for v, d in zip(vertices, distances)}
-    assert got[30] == 0
-    assert got[10] == np.iinfo(np.int64).max
-
-
-def test_bfs_rejects_transposed_graph():
-    ctx = cg.Context()
-    plain, _plain_properties = cg.create_graph(
-        cg.copy_from_arrays(ctx, device_int32([10, 20]), device_int32([20, 10]))
-    )
-    transposed, _transposed_properties = cg.create_graph(
-        cg.copy_from_arrays(ctx, device_int32([10, 20]), device_int32([20, 10])),
-        store_transposed=True,
-    )
-    starts = cg.prepare_vertices(plain, [10])
-
-    with pytest.raises(ValueError, match="store_transposed"):
-        cg.prepare_vertices(transposed, [10])
-    with pytest.raises(ValueError, match="store_transposed"):
-        cg.bfs(transposed, starts)
-
-
-def test_bfs_on_a_weighted_graph():
-    ctx = cg.Context()
-    src = device_int32([10, 20])
-    dst = device_int32([20, 30])
-    graph, properties = cg.create_graph(
-        cg.copy_from_arrays(ctx, src, dst, device_float64([2.0, 4.0]))
-    )
-    assert len(properties) == 1
-    vertices, distances, predecessors = cg.bfs(graph, cg.prepare_vertices(graph, [10]))
-
-    got = {int(v): int(d) for v, d in zip(to_host(vertices), to_host(distances))}
-    assert predecessors is None
-    assert got == {10: 0, 20: 1, 30: 2}
-
-
-def test_bfs_rejects_starts_from_a_different_vertex_type():
-    ctx = cg.Context()
-    g32, _p32 = cg.create_graph(
-        cg.copy_from_arrays(ctx, device_int32([10]), device_int32([20]))
-    )
-    g64, _p64 = cg.create_graph(
-        cg.copy_from_arrays(ctx, device_int64([10]), device_int64([20]))
-    )
-    starts = cg.prepare_vertices(g64, [10])
-
-    with pytest.raises(ValueError):
-        cg.bfs(g32, starts)
+    graph, _ = build_graph(ctx, weighted, np.int32, np.float64, False)
+    vertices, distances, _ = cg.bfs(graph, cg.prepare_vertices(graph, [0]))
+    assert dict(zip(to_host(vertices).tolist(), to_host(distances).tolist()))[5] == 2
