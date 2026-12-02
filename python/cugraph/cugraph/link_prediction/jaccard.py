@@ -181,9 +181,7 @@ def jaccard_coefficient(
 
     """
     warnings.warn(
-        "deprecated as of 25.10. Use `jaccard()` instead. "
-        "If calling with a NetworkX Graph object, use networkx with the "
-        "nx-cugraph backend. See: https://rapids.ai/nx-cugraph",
+        "deprecated as of 25.10. Use `jaccard()` instead.",
         DeprecationWarning,
     )
 
