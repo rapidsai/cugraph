@@ -10,7 +10,6 @@
 #include <cugraph/graph.hpp>
 #include <cugraph/utilities/error.hpp>
 #include <cugraph/utilities/thrust_wrappers/fill.hpp>
-#include <cugraph/utilities/thrust_wrappers/scatter.hpp>
 #include <cugraph/utilities/thrust_wrappers/sequence.hpp>
 
 #include <raft/core/device_span.hpp>
@@ -56,9 +55,8 @@ __host__ __device__ inline cuda::std::tuple<size_t, size_t, size_t> decode_block
   return cuda::std::make_tuple(bin, slab_id, offset);
 }
 
-inline uint64_t encode_adjacency_metadata_word(uint64_t tag,
-                                               dynamic::block_location_t const& block,
-                                               size_t size)
+__host__ __device__ inline uint64_t encode_adjacency_metadata_word(
+  uint64_t tag, dynamic::block_location_t const& block, size_t size)
 {
   return tag | (uint64_t{block.bin} << adjacency_metadata_word::cap_log_shift) |
          (((uint64_t{block.block_index} << block.bin) | (size - 1))
@@ -134,18 +132,25 @@ build_dynamic_adjacency(raft::handle_t const& handle,
   bins.shrink_to_fit(handle.get_stream());
   majors.resize(h_bin_offsets.back(), handle.get_stream());
 
-  std::vector<edge_t> h_degrees(majors.size());
-  {
-    rmm::device_uvector<edge_t> d_degrees(majors.size(), handle.get_stream());
+  // multi-block majors are in [multi_block_first, majors.size())
+  auto multi_block_first      = static_cast<size_t>(h_bin_offsets[multi_block_bin]);
+  auto num_multi_block_majors = majors.size() - multi_block_first;
+
+  std::vector<edge_t> h_multi_block_degrees(num_multi_block_majors);
+  if (num_multi_block_majors > 0) {
+    rmm::device_uvector<edge_t> d_multi_block_degrees(num_multi_block_majors, handle.get_stream());
     thrust::transform(
       handle.get_thrust_policy(),
-      majors.begin(),
+      majors.begin() + multi_block_first,
       majors.end(),
-      d_degrees.begin(),
+      d_multi_block_degrees.begin(),
       cuda::proclaim_return_type<edge_t>(
         [offsets = raft::device_span<edge_t const>(offsets.data(), offsets.size())] __device__(
           vertex_t major) { return offsets[major + 1] - offsets[major]; }));
-    raft::update_host(h_degrees.data(), d_degrees.data(), d_degrees.size(), handle.get_stream());
+    raft::update_host(h_multi_block_degrees.data(),
+                      d_multi_block_degrees.data(),
+                      d_multi_block_degrees.size(),
+                      handle.get_stream());
     handle.sync_stream();
   }
 
@@ -157,39 +162,35 @@ build_dynamic_adjacency(raft::handle_t const& handle,
   dynamic::block_storage_t<uint64_t> multi_block_metadata(
     dynamic_graph_max_elements_per_metadata_slab, handle.get_stream());
 
-  auto allocate_neighbor_blocks = [&handle, &allocator, &minors](size_t block_size, size_t count) {
-    auto [blocks, slab_ids] = allocator.allocate(block_size, count);
+  auto allocate_neighbor_block_runs = [&handle, &allocator, &minors](size_t block_size,
+                                                                     size_t count) {
+    auto [runs, slab_ids] = allocator.allocate_runs(block_size, count);
     for (auto slab_id : slab_ids) {
       minors.allocate_slab(std::bit_width(block_size) - 1, slab_id, handle.get_stream());
     }
-    return std::move(blocks);
+    return std::move(runs);
   };
 
-  // FIXME: the following host loops are O(number of non-zero degree majors) and run sequentially.
-  // Exploit CPU parallelism (e.g. encode the words of each bin in parallel once its blocks are
-  // allocated).
-  std::vector<uint64_t> h_metadata_words(majors.size());
+  // the majors in [h_run_offsets[i], h_run_offsets[i + 1]) are assigned the consecutive blocks of
+  // h_runs[i]; a single-block major's block stores its neighbors, and a multi-block major's block
+  // stores its multi-block metadata words
+  std::vector<dynamic::block_location_run_t> h_runs{};
+  std::vector<size_t> h_run_offsets{0};
   for (size_t bin = 0; bin <= adjacency_metadata_word::max_bin; ++bin) {
-    auto first = static_cast<size_t>(h_bin_offsets[bin]);
-    auto count = static_cast<size_t>(h_bin_offsets[bin + 1]) - first;
+    auto count = static_cast<size_t>(h_bin_offsets[bin + 1] - h_bin_offsets[bin]);
     if (count == 0) { continue; }
-    auto blocks = allocate_neighbor_blocks(size_t{1} << bin, count);
-    for (size_t i = 0; i < count; ++i) {
-      h_metadata_words[first + i] =
-        encode_adjacency_metadata_word(adjacency_metadata_word::single_block_tag,
-                                       blocks[i],
-                                       static_cast<size_t>(h_degrees[first + i]));
+    for (auto const& run : allocate_neighbor_block_runs(size_t{1} << bin, count)) {
+      h_runs.push_back(run);
+      h_run_offsets.push_back(h_run_offsets.back() + run.num_blocks);
     }
   }
 
   // multi-block metadata words of the i'th multi-block major are in
   // [h_multi_block_metadata_offsets[i], h_multi_block_metadata_offsets[i + 1])
-  std::vector<uint64_t> h_multi_block_metadata_words{};
   std::vector<size_t> h_multi_block_metadata_offsets{0};
-  for (size_t i = h_bin_offsets[multi_block_bin]; i < majors.size(); ++i) {
-    auto degree     = static_cast<size_t>(h_degrees[i]);
+  for (size_t i = 0; i < num_multi_block_majors; ++i) {
+    auto degree     = static_cast<size_t>(h_multi_block_degrees[i]);
     auto num_blocks = (degree + max_block_size - 1) / max_block_size;
-    auto remainder  = degree % max_block_size;
     CUGRAPH_EXPECTS(num_blocks <= dynamic_graph_max_elements_per_metadata_slab,
                     "Invalid input argument: a local degree exceeds "
                     "dynamic_graph_max_elements_per_edge_data_slab * "
@@ -201,71 +202,109 @@ build_dynamic_adjacency(raft::handle_t const& handle,
       multi_block_metadata.allocate_slab(
         metadata_block.bin, *metadata_slab_id, handle.get_stream());
     }
-    h_metadata_words[i] = encode_adjacency_metadata_word(
-      adjacency_metadata_word::multi_block_tag, metadata_block, num_blocks);
-
-    auto blocks = allocate_neighbor_blocks(max_block_size, num_blocks);
-    for (size_t j = 0; j < num_blocks; ++j) {
-      auto size = ((remainder > 0) && (j == num_blocks - 1)) ? remainder : max_block_size;
-      h_multi_block_metadata_words.push_back(
-        encode_adjacency_metadata_word(adjacency_metadata_word::single_block_tag, blocks[j], size));
-    }
-    h_multi_block_metadata_offsets.push_back(h_multi_block_metadata_words.size());
+    h_runs.push_back(dynamic::block_location_run_t{
+      metadata_block.bin, metadata_block.slab_id, metadata_block.block_index, size_t{1}});
+    h_run_offsets.push_back(h_run_offsets.back() + 1);
+    h_multi_block_metadata_offsets.push_back(h_multi_block_metadata_offsets.back() + num_blocks);
   }
 
-  rmm::device_uvector<uint64_t> metadata_words(h_metadata_words.size(), handle.get_stream());
-  raft::update_device(
-    metadata_words.data(), h_metadata_words.data(), h_metadata_words.size(), handle.get_stream());
+  // the j'th multi-block metadata word addresses h_multi_block_neighbor_blocks[j]
+  std::vector<dynamic::block_location_t> h_multi_block_neighbor_blocks{};
+  h_multi_block_neighbor_blocks.reserve(h_multi_block_metadata_offsets.back());
+  if (h_multi_block_metadata_offsets.back() > 0) {
+    for (auto const& run :
+         allocate_neighbor_block_runs(max_block_size, h_multi_block_metadata_offsets.back())) {
+      for (size_t k = 0; k < run.num_blocks; ++k) {
+        h_multi_block_neighbor_blocks.push_back(
+          dynamic::block_location_t{run.bin, run.slab_id, run.first_block_index + k});
+      }
+    }
+  }
 
   rmm::device_uvector<uint64_t> major_metadata(num_vertices, handle.get_stream());
   cugraph::fill(handle.get_thrust_policy(),
                 major_metadata.begin(),
                 major_metadata.end(),
                 adjacency_metadata_word::empty_inline_word);
-  cugraph::scatter(handle.get_thrust_policy(),
-                   metadata_words.begin(),
-                   metadata_words.end(),
-                   majors.begin(),
-                   major_metadata.begin());
 
-  if (h_multi_block_metadata_words.size() > 0) {
-    rmm::device_uvector<uint64_t> multi_block_metadata_words(h_multi_block_metadata_words.size(),
-                                                             handle.get_stream());
+  if (majors.size() > 0) {
+    rmm::device_uvector<dynamic::block_location_run_t> runs(h_runs.size(), handle.get_stream());
+    rmm::device_uvector<size_t> run_offsets(h_run_offsets.size(), handle.get_stream());
+    raft::update_device(runs.data(), h_runs.data(), h_runs.size(), handle.get_stream());
+    raft::update_device(
+      run_offsets.data(), h_run_offsets.data(), h_run_offsets.size(), handle.get_stream());
+    thrust::for_each(
+      handle.get_thrust_policy(),
+      thrust::make_counting_iterator(size_t{0}),
+      thrust::make_counting_iterator(majors.size()),
+      [offsets = raft::device_span<edge_t const>(offsets.data(), offsets.size()),
+       majors  = raft::device_span<vertex_t const>(majors.data(), majors.size()),
+       runs    = raft::device_span<dynamic::block_location_run_t const>(runs.data(), runs.size()),
+       run_offsets    = raft::device_span<size_t const>(run_offsets.data(), run_offsets.size()),
+       major_metadata = major_metadata.data(),
+       multi_block_first] __device__(size_t i) {
+        auto run_idx = static_cast<size_t>(cuda::std::distance(
+          run_offsets.begin() + 1,
+          thrust::upper_bound(thrust::seq, run_offsets.begin() + 1, run_offsets.end(), i)));
+        auto run     = runs[run_idx];
+        auto block   = dynamic::block_location_t{
+          run.bin, run.slab_id, run.first_block_index + (i - run_offsets[run_idx])};
+        auto major  = majors[i];
+        auto degree = static_cast<size_t>(offsets[major + 1] - offsets[major]);
+        major_metadata[major] =
+          (i < multi_block_first)
+            ? encode_adjacency_metadata_word(
+                adjacency_metadata_word::single_block_tag, block, degree)
+            : encode_adjacency_metadata_word(adjacency_metadata_word::multi_block_tag,
+                                             block,
+                                             (degree + max_block_size - 1) / max_block_size);
+      });
+  }
+
+  if (h_multi_block_neighbor_blocks.size() > 0) {
     rmm::device_uvector<size_t> multi_block_metadata_offsets(h_multi_block_metadata_offsets.size(),
                                                              handle.get_stream());
-    raft::update_device(multi_block_metadata_words.data(),
-                        h_multi_block_metadata_words.data(),
-                        h_multi_block_metadata_words.size(),
-                        handle.get_stream());
+    rmm::device_uvector<dynamic::block_location_t> multi_block_neighbor_blocks(
+      h_multi_block_neighbor_blocks.size(), handle.get_stream());
     raft::update_device(multi_block_metadata_offsets.data(),
                         h_multi_block_metadata_offsets.data(),
                         h_multi_block_metadata_offsets.size(),
                         handle.get_stream());
+    raft::update_device(multi_block_neighbor_blocks.data(),
+                        h_multi_block_neighbor_blocks.data(),
+                        h_multi_block_neighbor_blocks.size(),
+                        handle.get_stream());
     thrust::for_each(
       handle.get_thrust_policy(),
       thrust::make_counting_iterator(size_t{0}),
-      thrust::make_counting_iterator(multi_block_metadata_words.size()),
-      [multi_block_major_metadata =
-         raft::device_span<uint64_t const>(metadata_words.data() + h_bin_offsets[multi_block_bin],
-                                           metadata_words.size() - h_bin_offsets[multi_block_bin]),
-       multi_block_metadata_words = raft::device_span<uint64_t const>(
-         multi_block_metadata_words.data(), multi_block_metadata_words.size()),
+      thrust::make_counting_iterator(multi_block_neighbor_blocks.size()),
+      [offsets            = raft::device_span<edge_t const>(offsets.data(), offsets.size()),
+       multi_block_majors = raft::device_span<vertex_t const>(majors.data() + multi_block_first,
+                                                              num_multi_block_majors),
+       major_metadata     = major_metadata.data(),
        multi_block_metadata_offsets = raft::device_span<size_t const>(
          multi_block_metadata_offsets.data(), multi_block_metadata_offsets.size()),
-       multi_block_metadata_ptrs = multi_block_metadata.slab_iterator_ptrs()] __device__(size_t i) {
+       multi_block_neighbor_blocks = raft::device_span<dynamic::block_location_t const>(
+         multi_block_neighbor_blocks.data(), multi_block_neighbor_blocks.size()),
+       multi_block_metadata_ptrs = multi_block_metadata.slab_iterator_ptrs()] __device__(size_t j) {
         auto multi_block_idx = static_cast<size_t>(
           cuda::std::distance(multi_block_metadata_offsets.begin() + 1,
                               thrust::upper_bound(thrust::seq,
                                                   multi_block_metadata_offsets.begin() + 1,
                                                   multi_block_metadata_offsets.end(),
-                                                  i)));
-        auto [bin, slab_id, first] =
-          decode_block_location(multi_block_major_metadata[multi_block_idx]);
-        multi_block_metadata_ptrs[bin][slab_id]
-                                 [first + (i - multi_block_metadata_offsets[multi_block_idx])] =
-                                   multi_block_metadata_words[i];
+                                                  j)));
+        auto k                     = j - multi_block_metadata_offsets[multi_block_idx];
+        auto major                 = multi_block_majors[multi_block_idx];
+        auto degree                = static_cast<size_t>(offsets[major + 1] - offsets[major]);
+        auto remaining             = degree - k * max_block_size;
+        auto size                  = (remaining < max_block_size) ? remaining : max_block_size;
+        auto [bin, slab_id, first] = decode_block_location(major_metadata[major]);
+        multi_block_metadata_ptrs[bin][slab_id][first + k] = encode_adjacency_metadata_word(
+          adjacency_metadata_word::single_block_tag, multi_block_neighbor_blocks[j], size);
       });
   }
+  majors.resize(0, handle.get_stream());
+  majors.shrink_to_fit(handle.get_stream());
 
   thrust::for_each(
     handle.get_thrust_policy(),
