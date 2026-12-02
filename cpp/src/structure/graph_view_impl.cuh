@@ -615,6 +615,31 @@ graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_view_t(
 }
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
+graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_view_t(
+  raft::device_span<uint64_t const> major_metadata,
+  raft::device_span<typename dynamic::block_storage_t<vertex_t>::iterator const* const>
+    minor_slab_iterators,
+  raft::device_span<typename dynamic::block_storage_t<uint64_t>::iterator const* const>
+    multi_block_metadata_slab_iterators,
+  graph_view_meta_t<vertex_t, edge_t, store_transposed, false> meta) requires(dynamic)
+  : detail::graph_base_t<vertex_t, edge_t>(
+      meta.number_of_vertices, meta.number_of_edges, meta.properties)
+{
+  graph_.vertex_partition_range_offsets =
+    std::vector<vertex_t>{vertex_t{0}, meta.number_of_vertices};
+  graph_.major_metadata                      = major_metadata;
+  graph_.minor_slab_iterators                = minor_slab_iterators;
+  graph_.multi_block_metadata_slab_iterators = multi_block_metadata_slab_iterators;
+
+  // cheap error checks
+
+  CUGRAPH_EXPECTS(major_metadata.size() == static_cast<size_t>(meta.number_of_vertices),
+                  "Internal Error: major_metadata.size() returns an invalid value.");
+
+  // skip expensive error checks as this function is only called by graph_t
+}
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 edge_t graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::compute_number_of_edges(
   raft::handle_t const& handle) const
 {
@@ -641,7 +666,7 @@ edge_t graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::compute_
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 edge_t graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::compute_number_of_edges(
-  raft::handle_t const& handle) const
+  raft::handle_t const& handle) const requires(!dynamic)
 {
   if (this->has_edge_mask()) {
     auto value_firsts = (*(this->edge_mask_view())).value_firsts();
@@ -687,7 +712,7 @@ graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::compute_in_degr
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 rmm::device_uvector<edge_t>
 graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::compute_in_degrees(
-  raft::handle_t const& handle) const
+  raft::handle_t const& handle) const requires(!dynamic)
 {
   if (store_transposed) {
     return compute_major_degrees(handle,
@@ -735,7 +760,7 @@ graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::compute_out_deg
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 rmm::device_uvector<edge_t>
 graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::compute_out_degrees(
-  raft::handle_t const& handle) const
+  raft::handle_t const& handle) const requires(!dynamic)
 {
   if (store_transposed) {
     return compute_minor_degrees(handle, *this);
@@ -770,7 +795,7 @@ edge_t graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::compute_
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 edge_t graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::compute_max_in_degree(
-  raft::handle_t const& handle) const
+  raft::handle_t const& handle) const requires(!dynamic)
 {
   auto in_degrees = compute_in_degrees(handle);
   auto it = thrust::max_element(handle.get_thrust_policy(), in_degrees.begin(), in_degrees.end());
@@ -799,7 +824,7 @@ edge_t graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::compute_
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 edge_t graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::compute_max_out_degree(
-  raft::handle_t const& handle) const
+  raft::handle_t const& handle) const requires(!dynamic)
 {
   auto out_degrees = compute_out_degrees(handle);
   auto it = thrust::max_element(handle.get_thrust_policy(), out_degrees.begin(), out_degrees.end());
@@ -824,7 +849,7 @@ edge_t graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::count_se
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 edge_t graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::count_self_loops(
-  raft::handle_t const& handle) const
+  raft::handle_t const& handle) const requires(!dynamic)
 {
   return count_if_e(
     handle,
@@ -861,7 +886,7 @@ edge_t graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::count_mu
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 edge_t graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::count_multi_edges(
-  raft::handle_t const& handle) const
+  raft::handle_t const& handle) const requires(!dynamic)
 {
   if (!this->is_multigraph()) { return edge_t{0}; }
 
@@ -936,7 +961,7 @@ graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::has_edge(
   raft::handle_t const& handle,
   raft::device_span<vertex_t const> edge_srcs,
   raft::device_span<vertex_t const> edge_dsts,
-  bool do_expensive_check) const
+  bool do_expensive_check) const requires(!dynamic)
 {
   CUGRAPH_EXPECTS(
     edge_srcs.size() == edge_dsts.size(),
@@ -1065,7 +1090,7 @@ graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::compute_multip
   raft::handle_t const& handle,
   raft::device_span<vertex_t const> edge_srcs,
   raft::device_span<vertex_t const> edge_dsts,
-  bool do_expensive_check)
+  bool do_expensive_check) requires(!dynamic)
 {
   CUGRAPH_EXPECTS(this->is_multigraph(), "Use has_edge() instead for non-multigraphs.");
   CUGRAPH_EXPECTS(

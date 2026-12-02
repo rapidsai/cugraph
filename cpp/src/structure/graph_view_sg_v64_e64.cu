@@ -13,4 +13,7 @@ namespace cugraph {
 template CUGRAPH_EXPORT class graph_view_t<int64_t, int64_t, true, false>;
 template CUGRAPH_EXPORT class graph_view_t<int64_t, int64_t, false, false>;
 
+template CUGRAPH_EXPORT class graph_view_t<int64_t, int64_t, true, false, true>;
+template CUGRAPH_EXPORT class graph_view_t<int64_t, int64_t, false, false, true>;
+
 }  // namespace cugraph

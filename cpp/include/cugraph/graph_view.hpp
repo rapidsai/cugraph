@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <cugraph/dynamic/allocator/block_storage.hpp>
 #include <cugraph/edge_partition_view.hpp>
 #include <cugraph/edge_property.hpp>
 #include <cugraph/export.hpp>
@@ -425,17 +426,27 @@ struct static_graph_view_t<vertex_t, edge_t, store_transposed, false> {
   std::optional<std::vector<vertex_t>> segment_offsets{std::nullopt};
 };
 
-// placeholder, dynamic graphs are not supported yet
 template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
 struct dynamic_graph_view_t;
 
-// multi-GPU version
+// multi-GPU version, placeholder (dynamic graphs are supported only in single-GPU yet)
 template <typename vertex_t, typename edge_t, bool store_transposed>
 struct dynamic_graph_view_t<vertex_t, edge_t, store_transposed, true> {};
 
 // single-GPU version
 template <typename vertex_t, typename edge_t, bool store_transposed>
-struct dynamic_graph_view_t<vertex_t, edge_t, store_transposed, false> {};
+struct dynamic_graph_view_t<vertex_t, edge_t, store_transposed, false> {
+  std::vector<vertex_t> vertex_partition_range_offsets{};  // size = 1 + 1
+
+  // one 8-byte adjacency metadata word per major
+  raft::device_span<uint64_t const> major_metadata{};
+
+  // [bin][slab_id] is the iterator to the first element of the slab
+  raft::device_span<typename dynamic::block_storage_t<vertex_t>::iterator const* const>
+    minor_slab_iterators{};
+  raft::device_span<typename dynamic::block_storage_t<uint64_t>::iterator const* const>
+    multi_block_metadata_slab_iterators{};
+};
 
 }  // namespace detail
 
@@ -902,6 +913,13 @@ class graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>
                graph_view_meta_t<vertex_t, edge_t, store_transposed, false> meta)
     requires(!dynamic);
 
+  graph_view_t(raft::device_span<uint64_t const> major_metadata,
+               raft::device_span<typename dynamic::block_storage_t<vertex_t>::iterator const* const>
+                 minor_slab_iterators,
+               raft::device_span<typename dynamic::block_storage_t<uint64_t>::iterator const* const>
+                 multi_block_metadata_slab_iterators,
+               graph_view_meta_t<vertex_t, edge_t, store_transposed, false> meta) requires(dynamic);
+
   raft::host_span<vertex_t const> vertex_partition_range_offsets() const
   {
     return raft::host_span<vertex_t const>(graph_.vertex_partition_range_offsets.data(),
@@ -1006,7 +1024,11 @@ class graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>
     size_t partition_idx = 0) const
   {
     assert(partition_idx == 0);
-    return graph_.segment_offsets;
+    if constexpr (dynamic) {
+      return std::nullopt;
+    } else {
+      return graph_.segment_offsets;
+    }
   }
 
   std::optional<std::vector<vertex_t>> local_vertex_partition_hypersparse_degree_offsets() const
@@ -1027,52 +1049,78 @@ class graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>
   }
 
   edge_partition_view_t<vertex_t, edge_t, false> local_edge_partition_view(
-    size_t partition_idx = 0) const
+    size_t partition_idx = 0) const requires(!dynamic)
   {
     assert(partition_idx == 0);  // there is only one edge partition in single-GPU
     return edge_partition_view_t<vertex_t, edge_t, false>(
       graph_.offsets, graph_.indices, this->number_of_vertices());
   }
 
-  edge_t compute_number_of_edges(raft::handle_t const& handle) const;
+  // FIXME: requires(!dynamic) constraints below should be removed as dynamic graph support is
+  // added
+  edge_t compute_number_of_edges(raft::handle_t const& handle) const requires(!dynamic);
 
   /**
    * @deprecated This API is deprecated and replaced by the `cugraph::compute_in_degrees` free
    * function returning a `vertex_property_t`.
    */
-  rmm::device_uvector<edge_t> compute_in_degrees(raft::handle_t const& handle) const;
+  rmm::device_uvector<edge_t> compute_in_degrees(raft::handle_t const& handle) const
+    requires(!dynamic);
   /**
    * @deprecated This API is deprecated and replaced by the `cugraph::compute_out_degrees` free
    * function returning a `vertex_property_t`.
    */
-  rmm::device_uvector<edge_t> compute_out_degrees(raft::handle_t const& handle) const;
+  rmm::device_uvector<edge_t> compute_out_degrees(raft::handle_t const& handle) const
+    requires(!dynamic);
 
-  edge_t compute_max_in_degree(raft::handle_t const& handle) const;
-  edge_t compute_max_out_degree(raft::handle_t const& handle) const;
+  edge_t compute_max_in_degree(raft::handle_t const& handle) const requires(!dynamic);
+  edge_t compute_max_out_degree(raft::handle_t const& handle) const requires(!dynamic);
 
-  edge_t count_self_loops(raft::handle_t const& handle) const;
-  edge_t count_multi_edges(raft::handle_t const& handle) const;
+  edge_t count_self_loops(raft::handle_t const& handle) const requires(!dynamic);
+  edge_t count_multi_edges(raft::handle_t const& handle) const requires(!dynamic);
 
   rmm::device_uvector<bool> has_edge(raft::handle_t const& handle,
                                      raft::device_span<vertex_t const> edge_srcs,
                                      raft::device_span<vertex_t const> edge_dsts,
-                                     bool do_expensive_check = false) const;
+                                     bool do_expensive_check = false) const requires(!dynamic);
 
   rmm::device_uvector<edge_t> compute_multiplicity(raft::handle_t const& handle,
                                                    raft::device_span<vertex_t const> edge_srcs,
                                                    raft::device_span<vertex_t const> edge_dsts,
-                                                   bool do_expensive_check = false);
+                                                   bool do_expensive_check = false)
+    requires(!dynamic);
 
   raft::device_span<edge_t const> local_edge_partition_offsets(size_t partition_idx = 0) const
+    requires(!dynamic)
   {
     assert(partition_idx == 0);
     return graph_.offsets;
   }
 
   raft::device_span<vertex_t const> local_edge_partition_indices(size_t partition_idx = 0) const
+    requires(!dynamic)
   {
     assert(partition_idx == 0);
     return graph_.indices;
+  }
+
+  raft::device_span<uint64_t const> local_edge_partition_major_metadata(
+    size_t partition_idx = 0) const requires(dynamic)
+  {
+    assert(partition_idx == 0);
+    return graph_.major_metadata;
+  }
+
+  raft::device_span<typename dynamic::block_storage_t<vertex_t>::iterator const* const>
+  minor_slab_iterators() const requires(dynamic)
+  {
+    return graph_.minor_slab_iterators;
+  }
+
+  raft::device_span<typename dynamic::block_storage_t<uint64_t>::iterator const* const>
+  multi_block_metadata_slab_iterators() const requires(dynamic)
+  {
+    return graph_.multi_block_metadata_slab_iterators;
   }
 
   template <bool transposed = is_storage_transposed>
