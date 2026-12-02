@@ -397,6 +397,10 @@ ConfigureTest(TRANSPOSE_TEST structure/transpose_test.cpp)
 ConfigureTest(TRANSPOSE_STORAGE_TEST structure/transpose_storage_test.cpp)
 
 ###################################################################################################
+# - Decompress to edgelist tests ------------------------------------------------------------------
+ConfigureTest(DECOMPRESS_TO_EDGELIST_TEST structure/decompress_to_edgelist_test.cpp)
+
+###################################################################################################
 # - Weight-sum tests ------------------------------------------------------------------------------
 ConfigureTest(WEIGHT_SUM_TEST structure/weight_sum_test.cpp)
 
