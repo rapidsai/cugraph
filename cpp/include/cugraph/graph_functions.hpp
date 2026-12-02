@@ -24,7 +24,7 @@
 #include <tuple>
 #include <vector>
 
-/** @defgroup graph_functions_cpp C++ Graph Funtions
+/** @defgroup graph_functions_cpp C++ Graph Functions
  */
 
 namespace CUGRAPH_EXPORT cugraph {
@@ -55,7 +55,7 @@ struct renumber_meta_t<vertex_t, edge_t, multi_gpu, std::enable_if_t<!multi_gpu>
  * edgelist_edge_counts) and returning the renumbered edge sources and destinations.
  *
  * This function assumes that vertices are pre-shuffled to their target processes and edges are
- * pre-shuffled to their target processess and edge partitions using compute_gpu_id_from_vertex_t
+ * pre-shuffled to their target processes and edge partitions using compute_gpu_id_from_vertex_t
  * and compute_gpu_id_from_ext_edge_endpoints_t & compute_partition_id_from_ext_edge_endpoints_t
  * functors, respectively.
  *
@@ -127,7 +127,7 @@ renumber_edgelist(
  * @brief renumber edgelist (multi-GPU)
  *
  * This function assumes that vertices are pre-shuffled to their target processes and edges are
- * pre-shuffled to their target processess and edge partitions using compute_gpu_id_from_vertex_t
+ * pre-shuffled to their target processes and edge partitions using compute_gpu_id_from_vertex_t
  * and compute_gpu_id_from_ext_edge_endpoints_t & compute_partition_id_from_ext_edge_endpoints_t
  * functors, respectively.
  *
@@ -1674,6 +1674,153 @@ vertex_property_t<vertex_t, edge_t> compute_out_degrees(
 
 /**
  * @ingroup graph_functions_cpp
+ * @brief Compute maximum per-vertex incoming edge degree.
+ *
+ * @tparam vertex_t Type of vertex identifiers. Needs to be an integral type.
+ * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
+ * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
+ * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
+ * or multi-GPU (true).
+ * @param  handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Graph view object of the input graph to compute the maximum per-vertex incoming
+ * edge degree.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return Maximum per-vertex incoming edge degree.
+ */
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+edge_t compute_max_in_degree(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  bool do_expensive_check = false);
+
+/**
+ * @ingroup graph_functions_cpp
+ * @brief Compute maximum per-vertex outgoing edge degree.
+ *
+ * @tparam vertex_t Type of vertex identifiers. Needs to be an integral type.
+ * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
+ * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
+ * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
+ * or multi-GPU (true).
+ * @param  handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Graph view object of the input graph to compute the maximum per-vertex outgoing
+ * edge degree.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return Maximum per-vertex outgoing edge degree.
+ */
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+edge_t compute_max_out_degree(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  bool do_expensive_check = false);
+
+/**
+ * @ingroup graph_functions_cpp
+ * @brief Count self-loops.
+ *
+ * @tparam vertex_t Type of vertex identifiers. Needs to be an integral type.
+ * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
+ * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
+ * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
+ * or multi-GPU (true).
+ * @param  handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Graph view object of the input graph to count self-loops.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return Number of self-loops.
+ */
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+edge_t count_self_loops(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  bool do_expensive_check = false);
+
+/**
+ * @ingroup graph_functions_cpp
+ * @brief Count multi-edges.
+ *
+ * @tparam vertex_t Type of vertex identifiers. Needs to be an integral type.
+ * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
+ * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
+ * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
+ * or multi-GPU (true).
+ * @param  handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Graph view object of the input graph to count multi-edges.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return Number of multi-edges.
+ */
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+edge_t count_multi_edges(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  bool do_expensive_check = false);
+
+/**
+ * @ingroup graph_functions_cpp
+ * @brief Query the existence of the given edges.
+ *
+ * @tparam vertex_t Type of vertex identifiers. Needs to be an integral type.
+ * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
+ * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
+ * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
+ * or multi-GPU (true).
+ * @param  handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Graph view object of the input graph to query edge existence.
+ * @param edge_srcs Sources of the edges to query. In multi-GPU, (@p edge_srcs, @p edge_dsts) pairs
+ * should be pre-shuffled (e.g. by calling `shuffle_int_edges`).
+ * @param edge_dsts Destinations of the edges to query.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return A vector of size @p edge_srcs.size(). The i'th element is true if the i'th queried edge
+ * exists and false otherwise.
+ */
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+rmm::device_uvector<bool> query_edge_existence(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  raft::device_span<vertex_t const> edge_srcs,
+  raft::device_span<vertex_t const> edge_dsts,
+  bool do_expensive_check = false);
+
+/**
+ * @ingroup graph_functions_cpp
+ * @brief Compute the multiplicities of the given edges.
+ *
+ * @tparam vertex_t Type of vertex identifiers. Needs to be an integral type.
+ * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
+ * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
+ * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
+ * or multi-GPU (true).
+ * @param  handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Graph view object of the input graph to compute edge multiplicities. Should be
+ * a multigraph (use `query_edge_existence` for non-multigraphs).
+ * @param edge_srcs Sources of the edges to compute multiplicities. In multi-GPU, (@p edge_srcs, @p
+ * edge_dsts) pairs should be pre-shuffled (e.g. by calling `shuffle_int_edges`).
+ * @param edge_dsts Destinations of the edges to compute multiplicities.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return A vector of size @p edge_srcs.size(). The i'th element is the multiplicity of the i'th
+ * queried edge.
+ */
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+rmm::device_uvector<edge_t> compute_edge_multiplicities(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  raft::device_span<vertex_t const> edge_srcs,
+  raft::device_span<vertex_t const> edge_dsts,
+  bool do_expensive_check = false);
+
+/**
+ * @ingroup graph_functions_cpp
  * @brief Compute per-vertex incoming edge weight sums.
  *
  * @deprecated This API is deprecated and replaced by `compute_in_weight_sums` returning a
@@ -2127,9 +2274,9 @@ remove_multi_edges(raft::handle_t const& handle,
  * memory resource is used). The returned edge list will also be stored in the buffer type dictated
  * by this parameter.
  * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
- * @return Tuple of std::vector objects holding rmm::device_uvector objects (# device_uvector objets
- * per std::vector = # edge chunks) storing edge sources, destinations, optional weights, optional
- * edge ids, optional edge types, optional edge start times and optional edge end times.
+ * @return Tuple of std::vector objects holding rmm::device_uvector objects (# device_uvector
+ * objects per std::vector = # edge chunks) storing edge sources, destinations, optional weights,
+ * optional edge ids, optional edge types, optional edge start times and optional edge end times.
  */
 template <typename vertex_t,
           typename edge_t,

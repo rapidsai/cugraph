@@ -108,6 +108,9 @@ class Tests_Degree : public ::testing::TestWithParam<Degree_Usecase> {
     auto d_in_degrees  = cugraph::compute_in_degrees(handle, graph_view);
     auto d_out_degrees = cugraph::compute_out_degrees(handle, graph_view);
 
+    auto max_in_degree  = cugraph::compute_max_in_degree(handle, graph_view);
+    auto max_out_degree = cugraph::compute_max_out_degree(handle, graph_view);
+
     RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement
 
     auto h_cugraph_in_degrees  = cugraph::test::to_host(handle, d_in_degrees.view());
@@ -120,6 +123,13 @@ class Tests_Degree : public ::testing::TestWithParam<Degree_Usecase> {
                            h_reference_out_degrees.end(),
                            h_cugraph_out_degrees.begin()))
       << "Out-degree values do not match with the reference values.";
+
+    ASSERT_EQ(max_in_degree,
+              *std::max_element(h_reference_in_degrees.begin(), h_reference_in_degrees.end()))
+      << "Max in-degree does not match with the reference value.";
+    ASSERT_EQ(max_out_degree,
+              *std::max_element(h_reference_out_degrees.begin(), h_reference_out_degrees.end()))
+      << "Max out-degree does not match with the reference value.";
   }
 };
 

@@ -1010,9 +1010,9 @@ graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::compute_multipl
   raft::handle_t const& handle,
   raft::device_span<vertex_t const> edge_srcs,
   raft::device_span<vertex_t const> edge_dsts,
-  bool do_expensive_check)
+  bool do_expensive_check) const
 {
-  CUGRAPH_EXPECTS(this->is_multigraph(), "Use has_edge() instead for non-multigraphs.");
+  CUGRAPH_EXPECTS(this->is_multigraph(), "Use query_edge_existence() instead for non-multigraphs.");
   CUGRAPH_EXPECTS(
     edge_srcs.size() == edge_dsts.size(),
     "Invalid input arguments: edge_srcs.size() does not coincide with edge_dsts.size().");
@@ -1090,9 +1090,9 @@ graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::compute_multip
   raft::handle_t const& handle,
   raft::device_span<vertex_t const> edge_srcs,
   raft::device_span<vertex_t const> edge_dsts,
-  bool do_expensive_check) requires(!dynamic)
+  bool do_expensive_check) const requires(!dynamic)
 {
-  CUGRAPH_EXPECTS(this->is_multigraph(), "Use has_edge() instead for non-multigraphs.");
+  CUGRAPH_EXPECTS(this->is_multigraph(), "Use query_edge_existence() instead for non-multigraphs.");
   CUGRAPH_EXPECTS(
     edge_srcs.size() == edge_dsts.size(),
     "Invalid input arguments: edge_srcs.size() does not coincide with edge_dsts.size().");

@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2025, NVIDIA CORPORATION.
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 from pathlib import Path
@@ -58,7 +58,7 @@ def get_edgelist():
 
 if __name__ == "__main__":
     # Dependencies installed using conda (mamba)
-    # mamba install -c conda-forge -c rapidsai-nightly graspologic python-igraph leidenalg cdlib scikit-network cugraph nx-cugraph
+    # mamba install -c conda-forge -c rapidsai-nightly graspologic python-igraph leidenalg cdlib scikit-network cugraph
 
     import networkx as nx
 
@@ -72,10 +72,9 @@ if __name__ == "__main__":
     )
 
     ###############################################################################
-    # NetworkX+nx-cugraph
+    # NetworkX
     ###############################################################################
-    # Run with env var NX_CUGRAPH_AUTOCONFIG=True
-    with Timer("leiden_communities using NetworkX+nx-cugraph"):
+    with Timer("leiden_communities using NetworkX"):
         c = nx.community.leiden_communities(G)
     print(f"Number of communities: {len(c)}")
 
