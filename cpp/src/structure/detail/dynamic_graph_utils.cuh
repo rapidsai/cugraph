@@ -55,6 +55,16 @@ __host__ __device__ inline cuda::std::tuple<size_t, size_t, size_t> decode_block
   return cuda::std::make_tuple(bin, slab_id, offset);
 }
 
+// returns the number of elements used in the block addressed by an adjacency metadata word
+__host__ __device__ inline size_t decode_block_size(uint64_t word)
+{
+  auto bin         = static_cast<size_t>((word >> adjacency_metadata_word::cap_log_shift) &
+                                 adjacency_metadata_word::cap_log_mask);
+  auto block_field = static_cast<size_t>((word >> adjacency_metadata_word::block_field_shift) &
+                                         adjacency_metadata_word::block_field_mask);
+  return (block_field & ((size_t{1} << bin) - 1)) + 1;
+}
+
 __host__ __device__ inline uint64_t encode_adjacency_metadata_word(
   uint64_t tag, dynamic::block_location_t const& block, size_t size)
 {

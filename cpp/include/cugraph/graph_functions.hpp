@@ -765,6 +765,9 @@ decompress_to_edgelist(
  * true) as major indices in storing edges using a 2D sparse matrix.
  * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
  * or multi-GPU (true).
+ * @tparam dynamic Flag indicating whether @p graph_view is a view of a dynamic graph (true) or a
+ * static graph (false). Dynamic graphs are currently supported only in single-GPU, without edge
+ * properties and edge masks.
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param graph_view Graph view object of the graph to be decompressed.
@@ -780,13 +783,17 @@ decompress_to_edgelist(
  * @return Tuple of edge sources, destinations, and edge property values (one vector per element of
  * @p edge_property_views, in the same order).
  */
-template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+template <typename vertex_t,
+          typename edge_t,
+          bool store_transposed,
+          bool multi_gpu,
+          bool dynamic = false>
 std::tuple<rmm::device_uvector<vertex_t>,
            rmm::device_uvector<vertex_t>,
            std::vector<arithmetic_device_uvector_t>>
 decompress_to_edgelist(
   raft::handle_t const& handle,
-  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic> const& graph_view,
   std::vector<edge_arithmetic_property_view_t<edge_t>> const& edge_property_views,
   std::optional<vertex_property_view_t<vertex_t, vertex_t const*>> renumber_map,
   std::optional<large_buffer_type_t> large_buffer_type = std::nullopt,
