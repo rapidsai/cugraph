@@ -411,8 +411,8 @@ ConfigureTest(COUNT_SELF_LOOPS_AND_MULTI_EDGES_TEST
 
 ###################################################################################################
 # - Query edge existence and multiplicity tests ---------------------------------------------------
-ConfigureTest(HAS_EDGE_AND_COMPUTE_MULTIPLICITY_TEST
-              "structure/has_edge_and_compute_multiplicity_test.cpp")
+ConfigureTest(QUERY_EDGE_EXISTENCE_AND_COMPUTE_EDGE_MULTIPLICITIES_TEST
+              "structure/query_edge_existence_and_compute_edge_multiplicities_test.cpp")
 
 ###################################################################################################
 # - Coarsening tests ------------------------------------------------------------------------------
@@ -634,8 +634,8 @@ if(BUILD_CUGRAPH_MG_TESTS)
 
     ###############################################################################################
     # - MG Query edge existence and multiplicity tests --------------------------------------------
-    ConfigureTestMG(MG_HAS_EDGE_AND_COMPUTE_MULTIPLICITY_TEST
-          "structure/mg_has_edge_and_compute_multiplicity_test.cpp")
+    ConfigureTestMG(MG_QUERY_EDGE_EXISTENCE_AND_COMPUTE_EDGE_MULTIPLICITIES_TEST
+          "structure/mg_query_edge_existence_and_compute_edge_multiplicities_test.cpp")
 
     ###############################################################################################
     # - MG PAGERANK tests -------------------------------------------------------------------------

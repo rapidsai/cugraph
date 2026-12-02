@@ -92,6 +92,72 @@ vertex_property_t<vertex_t, edge_t> compute_out_degrees(
                                              graph_view.local_vertex_partition_range_size());
 }
 
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+edge_t compute_max_in_degree(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  bool do_expensive_check)
+{
+  if (do_expensive_check) { /* currently, nothing to do */
+  }
+  return graph_view.compute_max_in_degree(handle);
+}
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+edge_t compute_max_out_degree(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  bool do_expensive_check)
+{
+  if (do_expensive_check) { /* currently, nothing to do */
+  }
+  return graph_view.compute_max_out_degree(handle);
+}
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+edge_t count_self_loops(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  bool do_expensive_check)
+{
+  if (do_expensive_check) { /* currently, nothing to do */
+  }
+  return graph_view.count_self_loops(handle);
+}
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+edge_t count_multi_edges(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  bool do_expensive_check)
+{
+  if (do_expensive_check) { /* currently, nothing to do */
+  }
+  return graph_view.count_multi_edges(handle);
+}
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+rmm::device_uvector<bool> query_edge_existence(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  raft::device_span<vertex_t const> edge_srcs,
+  raft::device_span<vertex_t const> edge_dsts,
+  bool do_expensive_check)
+{
+  return graph_view.has_edge(handle, edge_srcs, edge_dsts, do_expensive_check);
+}
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+rmm::device_uvector<edge_t> compute_edge_multiplicities(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  raft::device_span<vertex_t const> edge_srcs,
+  raft::device_span<vertex_t const> edge_dsts,
+  bool do_expensive_check)
+{
+  return graph_view.compute_multiplicity(handle, edge_srcs, edge_dsts, do_expensive_check);
+}
+
 template <typename vertex_t,
           typename edge_t,
           typename weight_t,

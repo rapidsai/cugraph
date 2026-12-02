@@ -12,6 +12,7 @@
 #include "utilities/thrust_wrapper.hpp"
 
 #include <cugraph/algorithms.hpp>
+#include <cugraph/graph_functions.hpp>
 #include <cugraph/utilities/high_res_timer.hpp>
 
 #include <raft/comms/mpi_comms.hpp>
@@ -86,7 +87,7 @@ class Tests_MGKatzCentrality
 
     // 2. compute max in-degree
 
-    auto max_in_degree = mg_graph_view.compute_max_in_degree(*handle_);
+    auto max_in_degree = cugraph::compute_max_in_degree(*handle_, mg_graph_view);
 
     // 3. run MG Katz Centrality
 
