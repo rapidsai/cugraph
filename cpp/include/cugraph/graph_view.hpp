@@ -1080,10 +1080,10 @@ class graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>
       graph_.offsets, graph_.indices, this->number_of_vertices());
   }
 
+  edge_t compute_number_of_edges(raft::handle_t const& handle) const;
+
   // FIXME: requires(!dynamic) constraints below should be removed as dynamic graph support is
   // added
-  edge_t compute_number_of_edges(raft::handle_t const& handle) const requires(!dynamic);
-
   /**
    * @deprecated This API is deprecated and replaced by the `cugraph::compute_in_degrees` free
    * function returning a `vertex_property_t`.

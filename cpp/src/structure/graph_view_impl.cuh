@@ -666,9 +666,10 @@ edge_t graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::compute_
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 edge_t graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::compute_number_of_edges(
-  raft::handle_t const& handle) const requires(!dynamic)
+  raft::handle_t const& handle) const
 {
   if (this->has_edge_mask()) {
+    CUGRAPH_EXPECTS(!dynamic, "Unimplemented: dynamic graphs do not support edge masks yet.");
     auto value_firsts = (*(this->edge_mask_view())).value_firsts();
     auto edge_counts  = (*(this->edge_mask_view())).edge_counts();
     assert(value_firsts.size() == 1);

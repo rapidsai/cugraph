@@ -43,10 +43,17 @@ class Tests_DecompressToEdgelist
   virtual void SetUp() {}
   virtual void TearDown() {}
 
-  template <typename vertex_t, typename edge_t, typename weight_t, bool store_transposed>
+  template <typename vertex_t,
+            typename edge_t,
+            typename weight_t,
+            bool store_transposed,
+            bool dynamic>
   void run_current_test(DecompressToEdgelist_Usecase const& decompress_usecase,
                         input_usecase_t const& input_usecase)
   {
+    // dynamic graphs do not support edge properties yet
+    if (dynamic && decompress_usecase.test_weighted) { return; }
+
     raft::handle_t handle{};
     HighResTimer hr_timer{};
 
@@ -80,7 +87,7 @@ class Tests_DecompressToEdgelist
     }
 
     auto [graph, edge_properties, d_renumber_map_labels] =
-      cugraph::create_graph<vertex_t, edge_t, store_transposed, false>(
+      cugraph::create_graph<vertex_t, edge_t, store_transposed, false, dynamic>(
         handle,
         std::move(vertices),
         rmm::device_uvector<vertex_t>(srcs, handle.get_stream()),
@@ -181,43 +188,83 @@ class Tests_DecompressToEdgelist
 using Tests_DecompressToEdgelist_File = Tests_DecompressToEdgelist<cugraph::test::File_Usecase>;
 using Tests_DecompressToEdgelist_Rmat = Tests_DecompressToEdgelist<cugraph::test::Rmat_Usecase>;
 
-TEST_P(Tests_DecompressToEdgelist_File, CheckInt32Int32FloatTransposeFalse)
+TEST_P(Tests_DecompressToEdgelist_File, CheckInt32Int32FloatTransposeFalseDynamicFalse)
 {
   auto param = GetParam();
-  run_current_test<int32_t, int32_t, float, false>(std::get<0>(param), std::get<1>(param));
+  run_current_test<int32_t, int32_t, float, false, false>(std::get<0>(param), std::get<1>(param));
 }
 
-TEST_P(Tests_DecompressToEdgelist_File, CheckInt32Int32FloatTransposeTrue)
+TEST_P(Tests_DecompressToEdgelist_File, CheckInt32Int32FloatTransposeTrueDynamicFalse)
 {
   auto param = GetParam();
-  run_current_test<int32_t, int32_t, float, true>(std::get<0>(param), std::get<1>(param));
+  run_current_test<int32_t, int32_t, float, true, false>(std::get<0>(param), std::get<1>(param));
 }
 
-TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt32Int32FloatTransposeFalse)
+TEST_P(Tests_DecompressToEdgelist_File, CheckInt32Int32FloatTransposeFalseDynamicTrue)
 {
   auto param = GetParam();
-  run_current_test<int32_t, int32_t, float, false>(
+  run_current_test<int32_t, int32_t, float, false, true>(std::get<0>(param), std::get<1>(param));
+}
+
+TEST_P(Tests_DecompressToEdgelist_File, CheckInt32Int32FloatTransposeTrueDynamicTrue)
+{
+  auto param = GetParam();
+  run_current_test<int32_t, int32_t, float, true, true>(std::get<0>(param), std::get<1>(param));
+}
+
+TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt32Int32FloatTransposeFalseDynamicFalse)
+{
+  auto param = GetParam();
+  run_current_test<int32_t, int32_t, float, false, false>(
     std::get<0>(param), override_Rmat_Usecase_with_cmd_line_arguments(std::get<1>(param)));
 }
 
-TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt32Int32FloatTransposeTrue)
+TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt32Int32FloatTransposeTrueDynamicFalse)
 {
   auto param = GetParam();
-  run_current_test<int32_t, int32_t, float, true>(
+  run_current_test<int32_t, int32_t, float, true, false>(
     std::get<0>(param), override_Rmat_Usecase_with_cmd_line_arguments(std::get<1>(param)));
 }
 
-TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt64Int64FloatTransposeFalse)
+TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt64Int64FloatTransposeFalseDynamicFalse)
 {
   auto param = GetParam();
-  run_current_test<int64_t, int64_t, float, false>(
+  run_current_test<int64_t, int64_t, float, false, false>(
     std::get<0>(param), override_Rmat_Usecase_with_cmd_line_arguments(std::get<1>(param)));
 }
 
-TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt64Int64FloatTransposeTrue)
+TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt64Int64FloatTransposeTrueDynamicFalse)
 {
   auto param = GetParam();
-  run_current_test<int64_t, int64_t, float, true>(
+  run_current_test<int64_t, int64_t, float, true, false>(
+    std::get<0>(param), override_Rmat_Usecase_with_cmd_line_arguments(std::get<1>(param)));
+}
+
+TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt32Int32FloatTransposeFalseDynamicTrue)
+{
+  auto param = GetParam();
+  run_current_test<int32_t, int32_t, float, false, true>(
+    std::get<0>(param), override_Rmat_Usecase_with_cmd_line_arguments(std::get<1>(param)));
+}
+
+TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt32Int32FloatTransposeTrueDynamicTrue)
+{
+  auto param = GetParam();
+  run_current_test<int32_t, int32_t, float, true, true>(
+    std::get<0>(param), override_Rmat_Usecase_with_cmd_line_arguments(std::get<1>(param)));
+}
+
+TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt64Int64FloatTransposeFalseDynamicTrue)
+{
+  auto param = GetParam();
+  run_current_test<int64_t, int64_t, float, false, true>(
+    std::get<0>(param), override_Rmat_Usecase_with_cmd_line_arguments(std::get<1>(param)));
+}
+
+TEST_P(Tests_DecompressToEdgelist_Rmat, CheckInt64Int64FloatTransposeTrueDynamicTrue)
+{
+  auto param = GetParam();
+  run_current_test<int64_t, int64_t, float, true, true>(
     std::get<0>(param), override_Rmat_Usecase_with_cmd_line_arguments(std::get<1>(param)));
 }
 
