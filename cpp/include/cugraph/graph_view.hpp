@@ -363,6 +363,28 @@ struct graph_view_meta_t<vertex_t,
 namespace detail {
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+struct dynamic_graph_view_t;
+
+// multi-GPU version, placeholder (dynamic graphs are supported only in single-GPU yet)
+template <typename vertex_t, typename edge_t, bool store_transposed>
+struct dynamic_graph_view_t<vertex_t, edge_t, store_transposed, true> {};
+
+// single-GPU version
+template <typename vertex_t, typename edge_t, bool store_transposed>
+struct dynamic_graph_view_t<vertex_t, edge_t, store_transposed, false> {
+  std::vector<vertex_t> vertex_partition_range_offsets{};  // size = 1 + 1
+
+  // one 8-byte adjacency metadata word per major
+  raft::device_span<uint64_t const> major_metadata{};
+
+  // [bin][slab_id] is the iterator to the first element of the slab
+  raft::device_span<typename dynamic::block_storage_t<vertex_t>::iterator const* const>
+    minor_slab_iterators{};
+  raft::device_span<typename dynamic::block_storage_t<uint64_t>::iterator const* const>
+    multi_block_metadata_slab_iterators{};
+};
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
 struct static_graph_view_t;
 
 // multi-GPU version
@@ -424,28 +446,6 @@ struct static_graph_view_t<vertex_t, edge_t, store_transposed, false> {
 
   // segment offsets based on vertex degree, relevant only if vertex IDs are renumbered
   std::optional<std::vector<vertex_t>> segment_offsets{std::nullopt};
-};
-
-template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
-struct dynamic_graph_view_t;
-
-// multi-GPU version, placeholder (dynamic graphs are supported only in single-GPU yet)
-template <typename vertex_t, typename edge_t, bool store_transposed>
-struct dynamic_graph_view_t<vertex_t, edge_t, store_transposed, true> {};
-
-// single-GPU version
-template <typename vertex_t, typename edge_t, bool store_transposed>
-struct dynamic_graph_view_t<vertex_t, edge_t, store_transposed, false> {
-  std::vector<vertex_t> vertex_partition_range_offsets{};  // size = 1 + 1
-
-  // one 8-byte adjacency metadata word per major
-  raft::device_span<uint64_t const> major_metadata{};
-
-  // [bin][slab_id] is the iterator to the first element of the slab
-  raft::device_span<typename dynamic::block_storage_t<vertex_t>::iterator const* const>
-    minor_slab_iterators{};
-  raft::device_span<typename dynamic::block_storage_t<uint64_t>::iterator const* const>
-    multi_block_metadata_slab_iterators{};
 };
 
 }  // namespace detail

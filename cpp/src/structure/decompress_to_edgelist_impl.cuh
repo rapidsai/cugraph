@@ -31,12 +31,12 @@
 #include <cuda/std/tuple>
 #include <thrust/binary_search.h>
 #include <thrust/copy.h>
-#include <thrust/for_each.h>
+#include <thrust/count.h>
 #include <thrust/gather.h>
 #include <thrust/iterator/counting_iterator.h>
 #include <thrust/iterator/zip_iterator.h>
 #include <thrust/sort.h>
-#include <thrust/transform.h>
+#include <thrust/tabulate.h>
 
 #include <algorithm>
 #include <numeric>
@@ -49,11 +49,12 @@ namespace cugraph {
 
 namespace {
 
+// dynamic = true
 template <typename vertex_t, typename edge_t, bool store_transposed>
 std::tuple<rmm::device_uvector<vertex_t>,
            rmm::device_uvector<vertex_t>,
            std::vector<arithmetic_device_uvector_t>>
-decompress_dynamic_to_edgelist_impl(
+decompress_to_edgelist_impl(
   raft::handle_t const& handle,
   graph_view_t<vertex_t, edge_t, store_transposed, false, true> const& graph_view,
   std::vector<edge_arithmetic_property_view_t<edge_t>> const& edge_property_views,
@@ -67,79 +68,106 @@ decompress_dynamic_to_edgelist_impl(
                   "Unimplemented: dynamic graphs do not support edge properties yet.");
   CUGRAPH_EXPECTS(!graph_view.has_edge_mask(),
                   "Unimplemented: dynamic graphs do not support edge masks yet.");
-  CUGRAPH_EXPECTS(!renumber_map || (renumber_map->range_size() == graph_view.number_of_vertices()),
-                  "Invalid input arguments: renumber_map->range_size() should coincide with "
-                  "graph_view.number_of_vertices().");
-
   if (do_expensive_check) { /* currently, nothing to do */
   }
-
-  namespace adjacency_metadata_word = detail::adjacency_metadata_word;
 
   auto major_metadata                      = graph_view.local_edge_partition_major_metadata();
   auto minor_slab_iterators                = graph_view.minor_slab_iterators();
   auto multi_block_metadata_slab_iterators = graph_view.multi_block_metadata_slab_iterators();
 
-  // a segment is either an inline neighbor or a block of neighbors; the segments of a major are in
-  // [segment_offsets[major], segment_offsets[major + 1])
-  rmm::device_uvector<size_t> segment_offsets(major_metadata.size() + 1, handle.get_stream());
-  segment_offsets.set_element_to_zero_async(0, handle.get_stream());
-  auto segment_count_first = cuda::make_transform_iterator(
-    major_metadata.begin(), cuda::proclaim_return_type<size_t>([] __device__(uint64_t word) {
-      auto tag = word & adjacency_metadata_word::tag_mask;
-      if (tag == adjacency_metadata_word::inline_tag) {
-        return (word == adjacency_metadata_word::empty_inline_word) ? size_t{0} : size_t{1};
-      } else if (tag == adjacency_metadata_word::multi_block_tag) {
-        return detail::decode_block_size(word);
-      } else {
-        return size_t{1};
-      }
+  auto is_multi_block = cuda::proclaim_return_type<bool>([] __device__(uint64_t word) {
+    return (word & detail::adjacency_metadata_word::tag_mask) ==
+           detail::adjacency_metadata_word::multi_block_tag;
+  });
+
+  // in ascending order
+  rmm::device_uvector<vertex_t> multi_block_majors(
+    thrust::count_if(
+      handle.get_thrust_policy(), major_metadata.begin(), major_metadata.end(), is_multi_block),
+    handle.get_stream());
+  thrust::copy_if(handle.get_thrust_policy(),
+                  thrust::make_counting_iterator(vertex_t{0}),
+                  thrust::make_counting_iterator(static_cast<vertex_t>(major_metadata.size())),
+                  major_metadata.begin(),
+                  multi_block_majors.begin(),
+                  is_multi_block);
+
+  // the multi-block metadata words of multi_block_majors[i] are in
+  // [block_word_offsets[i], block_word_offsets[i + 1])
+  rmm::device_uvector<size_t> block_word_offsets(multi_block_majors.size() + 1,
+                                                 handle.get_stream());
+  block_word_offsets.set_element_to_zero_async(0, handle.get_stream());
+  auto block_word_count_first = cuda::make_transform_iterator(
+    multi_block_majors.begin(),
+    cuda::proclaim_return_type<size_t>([major_metadata] __device__(vertex_t major) {
+      return detail::decode_block_size(major_metadata[major]);
     }));
   cugraph::inclusive_scan(handle.get_thrust_policy(),
-                          segment_count_first,
-                          segment_count_first + major_metadata.size(),
-                          segment_offsets.begin() + 1);
-  auto num_segments = segment_offsets.back_element(handle.get_stream());
+                          block_word_count_first,
+                          block_word_count_first + multi_block_majors.size(),
+                          block_word_offsets.begin() + 1);
+  auto num_block_words = block_word_offsets.back_element(handle.get_stream());
 
-  // inline and single-block words, multi-block words are replaced by the words addressing their
-  // neighbor blocks
-  rmm::device_uvector<uint64_t> segment_words(num_segments, handle.get_stream());
-  thrust::for_each(
-    handle.get_thrust_policy(),
+  // the neighbors in the block addressed by the j'th multi-block metadata word are in
+  // [block_edge_offsets[j], block_edge_offsets[j + 1])
+  rmm::device_uvector<edge_t> block_edge_offsets(num_block_words + 1, handle.get_stream());
+  block_edge_offsets.set_element_to_zero_async(0, handle.get_stream());
+  auto block_size_first = cuda::make_transform_iterator(
     thrust::make_counting_iterator(size_t{0}),
-    thrust::make_counting_iterator(major_metadata.size()),
-    [major_metadata,
-     segment_offsets =
-       raft::device_span<size_t const>(segment_offsets.data(), segment_offsets.size()),
-     segment_words = segment_words.data(),
-     multi_block_metadata_slab_iterators] __device__(size_t major) {
-      auto word  = major_metadata[major];
-      auto first = segment_offsets[major];
-      auto last  = segment_offsets[major + 1];
-      if ((word & adjacency_metadata_word::tag_mask) == adjacency_metadata_word::multi_block_tag) {
-        auto [bin, slab_id, offset] = detail::decode_block_location(word);
-        for (size_t k = 0; k < last - first; ++k) {
-          segment_words[first + k] = multi_block_metadata_slab_iterators[bin][slab_id][offset + k];
-        }
-      } else if (first < last) {
-        segment_words[first] = word;
-      }
-    });
-
-  // the neighbors in the i'th segment are in [edge_offsets[i], edge_offsets[i + 1])
-  rmm::device_uvector<size_t> edge_offsets(num_segments + 1, handle.get_stream());
-  edge_offsets.set_element_to_zero_async(0, handle.get_stream());
-  auto edge_count_first = cuda::make_transform_iterator(
-    segment_words.begin(), cuda::proclaim_return_type<size_t>([] __device__(uint64_t word) {
-      return ((word & adjacency_metadata_word::tag_mask) == adjacency_metadata_word::inline_tag)
-               ? size_t{1}
-               : detail::decode_block_size(word);
+    cuda::proclaim_return_type<edge_t>([major_metadata,
+                                        multi_block_majors = raft::device_span<vertex_t const>(
+                                          multi_block_majors.data(), multi_block_majors.size()),
+                                        block_word_offsets = raft::device_span<size_t const>(
+                                          block_word_offsets.data(), block_word_offsets.size()),
+                                        multi_block_metadata_slab_iterators] __device__(size_t j) {
+      auto i = static_cast<size_t>(cuda::std::distance(
+        block_word_offsets.begin() + 1,
+        thrust::upper_bound(
+          thrust::seq, block_word_offsets.begin() + 1, block_word_offsets.end(), j)));
+      auto [bin, slab_id, offset] =
+        detail::decode_block_location(major_metadata[multi_block_majors[i]]);
+      return static_cast<edge_t>(detail::decode_block_size(
+        multi_block_metadata_slab_iterators[bin][slab_id][offset + (j - block_word_offsets[i])]));
     }));
   cugraph::inclusive_scan(handle.get_thrust_policy(),
-                          edge_count_first,
-                          edge_count_first + segment_words.size(),
+                          block_size_first,
+                          block_size_first + num_block_words,
+                          block_edge_offsets.begin() + 1);
+
+  // the neighbors of a major are in [edge_offsets[major], edge_offsets[major + 1])
+  rmm::device_uvector<edge_t> edge_offsets(major_metadata.size() + 1, handle.get_stream());
+  edge_offsets.set_element_to_zero_async(0, handle.get_stream());
+  auto degree_first = cuda::make_transform_iterator(
+    thrust::make_counting_iterator(vertex_t{0}),
+    cuda::proclaim_return_type<edge_t>(
+      [major_metadata,
+       multi_block_majors =
+         raft::device_span<vertex_t const>(multi_block_majors.data(), multi_block_majors.size()),
+       block_word_offsets =
+         raft::device_span<size_t const>(block_word_offsets.data(), block_word_offsets.size()),
+       block_edge_offsets = raft::device_span<edge_t const>(
+         block_edge_offsets.data(), block_edge_offsets.size())] __device__(vertex_t major) {
+        auto word = major_metadata[major];
+        auto tag  = word & detail::adjacency_metadata_word::tag_mask;
+        if (tag == detail::adjacency_metadata_word::inline_tag) {
+          return (word == detail::adjacency_metadata_word::empty_inline_word) ? edge_t{0}
+                                                                              : edge_t{1};
+        } else if (tag == detail::adjacency_metadata_word::single_block_tag) {
+          return static_cast<edge_t>(detail::decode_block_size(word));
+        } else {
+          auto i = static_cast<size_t>(cuda::std::distance(
+            multi_block_majors.begin(),
+            thrust::lower_bound(
+              thrust::seq, multi_block_majors.begin(), multi_block_majors.end(), major)));
+          return block_edge_offsets[block_word_offsets[i + 1]] -
+                 block_edge_offsets[block_word_offsets[i]];
+        }
+      }));
+  cugraph::inclusive_scan(handle.get_thrust_policy(),
+                          degree_first,
+                          degree_first + major_metadata.size(),
                           edge_offsets.begin() + 1);
-  auto num_edges = edge_offsets.back_element(handle.get_stream());
+  auto num_edges = static_cast<size_t>(edge_offsets.back_element(handle.get_stream()));
 
   auto edgelist_majors =
     large_buffer_type
@@ -150,54 +178,65 @@ decompress_dynamic_to_edgelist_impl(
       ? large_buffer_manager::allocate_memory_buffer<vertex_t>(num_edges, handle.get_stream())
       : rmm::device_uvector<vertex_t>(num_edges, handle.get_stream());
 
-  thrust::for_each(
+  thrust::tabulate(
     handle.get_thrust_policy(),
-    thrust::make_counting_iterator(size_t{0}),
-    thrust::make_counting_iterator(num_edges),
-    [segment_offsets =
-       raft::device_span<size_t const>(segment_offsets.data(), segment_offsets.size()),
-     segment_words = raft::device_span<uint64_t const>(segment_words.data(), segment_words.size()),
-     edge_offsets  = raft::device_span<size_t const>(edge_offsets.data(), edge_offsets.size()),
-     edgelist_majors = edgelist_majors.data(),
-     edgelist_minors = edgelist_minors.data(),
-     minor_slab_iterators] __device__(size_t e) {
-      auto segment       = static_cast<size_t>(cuda::std::distance(
-        edge_offsets.begin() + 1,
-        thrust::upper_bound(thrust::seq, edge_offsets.begin() + 1, edge_offsets.end(), e)));
-      auto major         = static_cast<vertex_t>(cuda::std::distance(
-        segment_offsets.begin() + 1,
-        thrust::upper_bound(
-          thrust::seq, segment_offsets.begin() + 1, segment_offsets.end(), segment)));
-      auto word          = segment_words[segment];
-      edgelist_majors[e] = major;
-      if ((word & adjacency_metadata_word::tag_mask) == adjacency_metadata_word::inline_tag) {
-        edgelist_minors[e] = static_cast<vertex_t>(word & ~adjacency_metadata_word::tag_mask);
-      } else {
-        auto [bin, slab_id, offset] = detail::decode_block_location(word);
-        edgelist_minors[e] =
-          minor_slab_iterators[bin][slab_id][offset + (e - edge_offsets[segment])];
-      }
-    });
-
-  if (renumber_map) {
-    for (auto* vertices : {&edgelist_majors, &edgelist_minors}) {
-      thrust::transform(
-        handle.get_thrust_policy(),
-        vertices->begin(),
-        vertices->end(),
-        vertices->begin(),
-        cuda::proclaim_return_type<vertex_t>(
-          [labels = renumber_map->value_first()] __device__(vertex_t v) { return labels[v]; }));
-    }
-  }
+    thrust::make_zip_iterator(edgelist_majors.begin(), edgelist_minors.begin()),
+    thrust::make_zip_iterator(edgelist_majors.end(), edgelist_minors.end()),
+    cuda::proclaim_return_type<cuda::std::tuple<vertex_t, vertex_t>>(
+      [major_metadata,
+       edge_offsets = raft::device_span<edge_t const>(edge_offsets.data(), edge_offsets.size()),
+       multi_block_majors =
+         raft::device_span<vertex_t const>(multi_block_majors.data(), multi_block_majors.size()),
+       block_word_offsets =
+         raft::device_span<size_t const>(block_word_offsets.data(), block_word_offsets.size()),
+       block_edge_offsets =
+         raft::device_span<edge_t const>(block_edge_offsets.data(), block_edge_offsets.size()),
+       minor_slab_iterators,
+       multi_block_metadata_slab_iterators] __device__(size_t e) {
+        auto major = static_cast<vertex_t>(cuda::std::distance(
+          edge_offsets.begin() + 1,
+          thrust::upper_bound(
+            thrust::seq, edge_offsets.begin() + 1, edge_offsets.end(), static_cast<edge_t>(e))));
+        auto k     = static_cast<edge_t>(e) - edge_offsets[major];
+        auto word  = major_metadata[major];
+        auto tag   = word & detail::adjacency_metadata_word::tag_mask;
+        if (tag == detail::adjacency_metadata_word::inline_tag) {
+          return cuda::std::make_tuple(
+            major, static_cast<vertex_t>(word & ~detail::adjacency_metadata_word::tag_mask));
+        } else if (tag == detail::adjacency_metadata_word::single_block_tag) {
+          auto [bin, slab_id, offset] = detail::decode_block_location(word);
+          return cuda::std::make_tuple(major, minor_slab_iterators[bin][slab_id][offset + k]);
+        } else {
+          auto i                      = static_cast<size_t>(cuda::std::distance(
+            multi_block_majors.begin(),
+            thrust::lower_bound(
+              thrust::seq, multi_block_majors.begin(), multi_block_majors.end(), major)));
+          auto first                  = block_edge_offsets.begin() + block_word_offsets[i];
+          auto last                   = block_edge_offsets.begin() + block_word_offsets[i + 1];
+          auto pos                    = *first + k;
+          auto j                      = static_cast<size_t>(cuda::std::distance(
+            first + 1, thrust::upper_bound(thrust::seq, first + 1, last + 1, pos)));
+          auto [bin, slab_id, offset] = detail::decode_block_location(word);
+          auto [block_bin, block_slab_id, block_offset] = detail::decode_block_location(
+            multi_block_metadata_slab_iterators[bin][slab_id][offset + j]);
+          return cuda::std::make_tuple(
+            major, minor_slab_iterators[block_bin][block_slab_id][block_offset + (pos - first[j])]);
+        }
+      }));
 
   auto& edgelist_srcs = store_transposed ? edgelist_minors : edgelist_majors;
   auto& edgelist_dsts = store_transposed ? edgelist_majors : edgelist_minors;
+
+  if (renumber_map) {
+    std::tie(edgelist_srcs, edgelist_dsts) = unrenumber_local_int_edges(
+      handle, graph_view, std::move(edgelist_srcs), std::move(edgelist_dsts), *renumber_map);
+  }
 
   return std::make_tuple(
     std::move(edgelist_srcs), std::move(edgelist_dsts), std::vector<arithmetic_device_uvector_t>{});
 }
 
+// dynamic = false
 template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
 std::tuple<rmm::device_uvector<vertex_t>,
            rmm::device_uvector<vertex_t>,
@@ -411,14 +450,10 @@ decompress_to_edgelist(
   std::optional<large_buffer_type_t> large_buffer_type,
   bool do_expensive_check)
 {
-  if constexpr (dynamic) {
-    static_assert(!multi_gpu, "Unimplemented: multi-GPU dynamic graphs are not supported yet.");
-    return decompress_dynamic_to_edgelist_impl(
-      handle, graph_view, edge_property_views, renumber_map, large_buffer_type, do_expensive_check);
-  } else {
-    return decompress_to_edgelist_impl(
-      handle, graph_view, edge_property_views, renumber_map, large_buffer_type, do_expensive_check);
-  }
+  static_assert(!dynamic || !multi_gpu,
+                "Unimplemented: multi-GPU dynamic graphs are not supported yet.");
+  return decompress_to_edgelist_impl(
+    handle, graph_view, edge_property_views, renumber_map, large_buffer_type, do_expensive_check);
 }
 
 template <typename vertex_t,

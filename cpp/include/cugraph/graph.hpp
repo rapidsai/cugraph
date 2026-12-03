@@ -60,75 +60,6 @@ struct graph_meta_t<vertex_t, edge_t, multi_gpu, std::enable_if_t<!multi_gpu>> {
   std::optional<std::vector<vertex_t>> segment_offsets{std::nullopt};
 };
 
-template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
-struct static_graph_t;
-
-// multi-GPU version
-template <typename vertex_t, typename edge_t, bool store_transposed>
-struct static_graph_t<vertex_t, edge_t, store_transposed, true> {
-  static_graph_t(raft::handle_t const&) {}
-
-  std::vector<rmm::device_uvector<edge_t>> edge_partition_offsets{};
-  std::vector<rmm::device_uvector<vertex_t>> edge_partition_indices{};
-
-  // nzd: nonzero (local) degree
-  std::optional<std::vector<rmm::device_uvector<vertex_t>>> edge_partition_dcs_nzd_vertices{
-    std::nullopt};
-  std::optional<std::vector<rmm::device_uvector<uint32_t>>> edge_partition_dcs_nzd_range_bitmaps{
-    std::nullopt};
-  partition_t<vertex_t> partition{};
-
-  // segment offsets within the vertex partition based on vertex degree
-  std::vector<vertex_t> edge_partition_segment_offsets{};
-  std::optional<std::vector<vertex_t>> edge_partition_hypersparse_degree_offsets{};
-
-  // if valid, store row/column properties in key/value pairs (this saves memory if # unique edge
-  // sources/destinations << V / major_comm_size|minor_comm_size).
-
-  std::conditional_t<store_transposed,
-                     std::optional<rmm::device_uvector<vertex_t>>,
-                     std::optional<std::vector<rmm::device_uvector<vertex_t>>>>
-    local_sorted_unique_edge_srcs{std::nullopt};
-  std::conditional_t<store_transposed,
-                     std::optional<rmm::device_uvector<vertex_t>>,
-                     std::optional<std::vector<rmm::device_uvector<vertex_t>>>>
-    local_sorted_unique_edge_src_chunk_start_offsets{std::nullopt};
-  std::optional<vertex_t> local_sorted_unique_edge_src_chunk_size{std::nullopt};
-  std::conditional_t<store_transposed,
-                     std::optional<std::vector<vertex_t>>,
-                     std::optional<std::byte> /* dummy */>
-    local_sorted_unique_edge_src_vertex_partition_offsets{std::nullopt};
-
-  std::conditional_t<store_transposed,
-                     std::optional<std::vector<rmm::device_uvector<vertex_t>>>,
-                     std::optional<rmm::device_uvector<vertex_t>>>
-    local_sorted_unique_edge_dsts{std::nullopt};
-  std::conditional_t<store_transposed,
-                     std::optional<std::vector<rmm::device_uvector<vertex_t>>>,
-                     std::optional<rmm::device_uvector<vertex_t>>>
-    local_sorted_unique_edge_dst_chunk_start_offsets{std::nullopt};
-  std::optional<vertex_t> local_sorted_unique_edge_dst_chunk_size{std::nullopt};
-  std::conditional_t<!store_transposed,
-                     std::optional<std::vector<vertex_t>>,
-                     std::optional<std::byte> /* dummy */>
-    local_sorted_unique_edge_dst_vertex_partition_offsets{std::nullopt};
-};
-
-// single-GPU version
-template <typename vertex_t, typename edge_t, bool store_transposed>
-struct static_graph_t<vertex_t, edge_t, store_transposed, false> {
-  static_graph_t(raft::handle_t const& handle)
-    : offsets(0, handle.get_stream()), indices(0, handle.get_stream())
-  {
-  }
-
-  rmm::device_uvector<edge_t> offsets;
-  rmm::device_uvector<vertex_t> indices;
-
-  // segment offsets based on vertex degree, relevant only if sorted_by_global_degree is true
-  std::optional<std::vector<vertex_t>> segment_offsets{};
-};
-
 inline constexpr size_t dynamic_graph_max_elements_per_edge_data_slab = size_t{1} << 23;
 // the maximum local degree is dynamic_graph_max_elements_per_edge_data_slab *
 // dynamic_graph_max_elements_per_metadata_slab
@@ -222,6 +153,75 @@ struct dynamic_graph_t<vertex_t, edge_t, store_transposed, false> {
   dynamic::block_storage_t<vertex_t> minors;
   dynamic::block_allocator_t multi_block_metadata_allocator;
   dynamic::block_storage_t<uint64_t> multi_block_metadata;
+};
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+struct static_graph_t;
+
+// multi-GPU version
+template <typename vertex_t, typename edge_t, bool store_transposed>
+struct static_graph_t<vertex_t, edge_t, store_transposed, true> {
+  static_graph_t(raft::handle_t const&) {}
+
+  std::vector<rmm::device_uvector<edge_t>> edge_partition_offsets{};
+  std::vector<rmm::device_uvector<vertex_t>> edge_partition_indices{};
+
+  // nzd: nonzero (local) degree
+  std::optional<std::vector<rmm::device_uvector<vertex_t>>> edge_partition_dcs_nzd_vertices{
+    std::nullopt};
+  std::optional<std::vector<rmm::device_uvector<uint32_t>>> edge_partition_dcs_nzd_range_bitmaps{
+    std::nullopt};
+  partition_t<vertex_t> partition{};
+
+  // segment offsets within the vertex partition based on vertex degree
+  std::vector<vertex_t> edge_partition_segment_offsets{};
+  std::optional<std::vector<vertex_t>> edge_partition_hypersparse_degree_offsets{};
+
+  // if valid, store row/column properties in key/value pairs (this saves memory if # unique edge
+  // sources/destinations << V / major_comm_size|minor_comm_size).
+
+  std::conditional_t<store_transposed,
+                     std::optional<rmm::device_uvector<vertex_t>>,
+                     std::optional<std::vector<rmm::device_uvector<vertex_t>>>>
+    local_sorted_unique_edge_srcs{std::nullopt};
+  std::conditional_t<store_transposed,
+                     std::optional<rmm::device_uvector<vertex_t>>,
+                     std::optional<std::vector<rmm::device_uvector<vertex_t>>>>
+    local_sorted_unique_edge_src_chunk_start_offsets{std::nullopt};
+  std::optional<vertex_t> local_sorted_unique_edge_src_chunk_size{std::nullopt};
+  std::conditional_t<store_transposed,
+                     std::optional<std::vector<vertex_t>>,
+                     std::optional<std::byte> /* dummy */>
+    local_sorted_unique_edge_src_vertex_partition_offsets{std::nullopt};
+
+  std::conditional_t<store_transposed,
+                     std::optional<std::vector<rmm::device_uvector<vertex_t>>>,
+                     std::optional<rmm::device_uvector<vertex_t>>>
+    local_sorted_unique_edge_dsts{std::nullopt};
+  std::conditional_t<store_transposed,
+                     std::optional<std::vector<rmm::device_uvector<vertex_t>>>,
+                     std::optional<rmm::device_uvector<vertex_t>>>
+    local_sorted_unique_edge_dst_chunk_start_offsets{std::nullopt};
+  std::optional<vertex_t> local_sorted_unique_edge_dst_chunk_size{std::nullopt};
+  std::conditional_t<!store_transposed,
+                     std::optional<std::vector<vertex_t>>,
+                     std::optional<std::byte> /* dummy */>
+    local_sorted_unique_edge_dst_vertex_partition_offsets{std::nullopt};
+};
+
+// single-GPU version
+template <typename vertex_t, typename edge_t, bool store_transposed>
+struct static_graph_t<vertex_t, edge_t, store_transposed, false> {
+  static_graph_t(raft::handle_t const& handle)
+    : offsets(0, handle.get_stream()), indices(0, handle.get_stream())
+  {
+  }
+
+  rmm::device_uvector<edge_t> offsets;
+  rmm::device_uvector<vertex_t> indices;
+
+  // segment offsets based on vertex degree, relevant only if sorted_by_global_degree is true
+  std::optional<std::vector<vertex_t>> segment_offsets{};
 };
 
 }  // namespace detail

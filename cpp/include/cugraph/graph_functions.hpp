@@ -616,6 +616,8 @@ std::enable_if_t<!multi_gpu, void> unrenumber_local_int_edges(raft::handle_t con
  * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
  * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
  * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam dynamic Flag indicating whether @p graph_view is a view of a dynamic graph (true) or a
+ * static graph (false).
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param graph_view Graph view object of the graph the edges belong to.
@@ -626,10 +628,10 @@ std::enable_if_t<!multi_gpu, void> unrenumber_local_int_edges(raft::handle_t con
  * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
  * @return Tuple of the unrenumbered (external) source and destination vertex IDs.
  */
-template <typename vertex_t, typename edge_t, bool store_transposed>
+template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic = false>
 std::tuple<rmm::device_uvector<vertex_t>, rmm::device_uvector<vertex_t>> unrenumber_local_int_edges(
   raft::handle_t const& handle,
-  graph_view_t<vertex_t, edge_t, store_transposed, false> const& graph_view,
+  graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic> const& graph_view,
   rmm::device_uvector<vertex_t>&& edgelist_srcs,
   rmm::device_uvector<vertex_t>&& edgelist_dsts,
   vertex_property_view_t<vertex_t, vertex_t const*> renumber_map,
