@@ -7,6 +7,7 @@
 
 #include <cugraph/detail/device_comm_wrapper.hpp>
 #include <cugraph/detail/utility_wrappers.hpp>
+#include <cugraph/graph_functions.hpp>
 #include <cugraph/prims/reduce_v.cuh>
 #include <cugraph/prims/update_edge_src_dst_property.cuh>
 #include <cugraph/sampling_functions.hpp>
@@ -341,11 +342,12 @@ std::tuple<rmm::device_uvector<vertex_t>, rmm::device_uvector<vertex_t>> negativ
     }
 
     if (remove_existing_edges) {
-      auto has_edge_flags =
-        graph_view.has_edge(handle,
-                            raft::device_span<vertex_t const>{batch_srcs.data(), batch_srcs.size()},
-                            raft::device_span<vertex_t const>{batch_dsts.data(), batch_dsts.size()},
-                            do_expensive_check);
+      auto has_edge_flags = query_edge_existence(
+        handle,
+        graph_view,
+        raft::device_span<vertex_t const>{batch_srcs.data(), batch_srcs.size()},
+        raft::device_span<vertex_t const>{batch_dsts.data(), batch_dsts.size()},
+        do_expensive_check);
 
       auto begin_iter = thrust::make_zip_iterator(batch_srcs.begin(), batch_dsts.begin());
       auto new_end    = thrust::remove_if(handle.get_thrust_policy(),

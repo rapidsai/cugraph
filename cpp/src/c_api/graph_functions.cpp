@@ -298,7 +298,7 @@ struct count_multi_edges_functor : public cugraph::c_api::abstract_functor {
 
       auto graph_view = graph->view();
 
-      result_ = static_cast<size_t>(graph_view.count_multi_edges(handle_));
+      result_ = static_cast<size_t>(cugraph::count_multi_edges(handle_, graph_view));
     }
   }
 };

@@ -742,24 +742,48 @@ class graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>
    */
   rmm::device_uvector<edge_t> compute_out_degrees(raft::handle_t const& handle) const;
 
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::compute_max_in_degree` free
+   * function.
+   */
   edge_t compute_max_in_degree(raft::handle_t const& handle) const;
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::compute_max_out_degree` free
+   * function.
+   */
   edge_t compute_max_out_degree(raft::handle_t const& handle) const;
 
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::count_self_loops` free
+   * function.
+   */
   edge_t count_self_loops(raft::handle_t const& handle) const;
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::count_multi_edges` free
+   * function.
+   */
   edge_t count_multi_edges(raft::handle_t const& handle) const;
 
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::query_edge_existence` free
+   * function.
+   */
   rmm::device_uvector<bool> has_edge(raft::handle_t const& handle,
                                      /* (edge_srcs, edge_dsts) should be pre-shuffled */
                                      raft::device_span<vertex_t const> edge_srcs,
                                      raft::device_span<vertex_t const> edge_dsts,
                                      bool do_expensive_check = false) const;
 
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::compute_edge_multiplicities`
+   * free function.
+   */
   rmm::device_uvector<edge_t> compute_multiplicity(
     raft::handle_t const& handle,
     /* (edge_srcs, edge_dsts) should be pre-shuffled */
     raft::device_span<vertex_t const> edge_srcs,
     raft::device_span<vertex_t const> edge_dsts,
-    bool do_expensive_check = false);
+    bool do_expensive_check = false) const;
 
   raft::device_span<edge_t const> local_edge_partition_offsets(size_t partition_idx) const
   {
@@ -1047,21 +1071,45 @@ class graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>
    */
   rmm::device_uvector<edge_t> compute_out_degrees(raft::handle_t const& handle) const;
 
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::compute_max_in_degree` free
+   * function.
+   */
   edge_t compute_max_in_degree(raft::handle_t const& handle) const;
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::compute_max_out_degree` free
+   * function.
+   */
   edge_t compute_max_out_degree(raft::handle_t const& handle) const;
 
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::count_self_loops` free
+   * function.
+   */
   edge_t count_self_loops(raft::handle_t const& handle) const;
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::count_multi_edges` free
+   * function.
+   */
   edge_t count_multi_edges(raft::handle_t const& handle) const;
 
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::query_edge_existence` free
+   * function.
+   */
   rmm::device_uvector<bool> has_edge(raft::handle_t const& handle,
                                      raft::device_span<vertex_t const> edge_srcs,
                                      raft::device_span<vertex_t const> edge_dsts,
                                      bool do_expensive_check = false) const;
 
+  /**
+   * @deprecated This API is deprecated and replaced by the `cugraph::compute_edge_multiplicities`
+   * free function.
+   */
   rmm::device_uvector<edge_t> compute_multiplicity(raft::handle_t const& handle,
                                                    raft::device_span<vertex_t const> edge_srcs,
                                                    raft::device_span<vertex_t const> edge_dsts,
-                                                   bool do_expensive_check = false);
+                                                   bool do_expensive_check = false) const;
 
   raft::device_span<edge_t const> local_edge_partition_offsets(size_t partition_idx = 0) const
   {

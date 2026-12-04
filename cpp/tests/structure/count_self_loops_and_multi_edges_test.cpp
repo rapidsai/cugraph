@@ -100,7 +100,7 @@ class Tests_CountSelfLoopsAndMultiEdges
       hr_timer.start("Count self-loops");
     }
 
-    auto num_self_loops = graph_view.count_self_loops(handle);
+    auto num_self_loops = cugraph::count_self_loops(handle, graph_view);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement
@@ -113,7 +113,7 @@ class Tests_CountSelfLoopsAndMultiEdges
       hr_timer.start("Count multi-edges");
     }
 
-    auto num_multi_edges = graph_view.count_multi_edges(handle);
+    auto num_multi_edges = cugraph::count_multi_edges(handle, graph_view);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement
