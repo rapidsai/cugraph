@@ -133,10 +133,9 @@ if(BUILD_CUGRAPH_MG_TESTS)
 
     target_link_libraries(cugraphmgtestutil
         PUBLIC
-            cugraph::cugraph_mg
+            cugraph::cugraph
         PRIVATE
             cuco::cuco
-            cugraph::cugraph
             NCCL::NCCL
             MPI::MPI_CXX
             GTest::gtest
