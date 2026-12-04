@@ -509,22 +509,6 @@ graph_t<vertex_t, edge_t, store_transposed, true, dynamic>::graph_t(
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 graph_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_t(
   raft::handle_t const& handle,
-  rmm::device_uvector<edge_t>&& offsets,
-  rmm::device_uvector<vertex_t>&& indices,
-  detail::graph_meta_t<vertex_t, edge_t, false> meta,
-  bool do_expensive_check) requires(!dynamic)
-  : detail::graph_base_t<vertex_t, edge_t>(
-      meta.number_of_vertices, static_cast<edge_t>(indices.size()), meta.properties),
-    graph_(handle)
-{
-  graph_.offsets         = std::move(offsets);
-  graph_.indices         = std::move(indices);
-  graph_.segment_offsets = meta.segment_offsets;
-}
-
-template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
-graph_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_t(
-  raft::handle_t const& handle,
   rmm::device_uvector<uint64_t>&& major_metadata,
   cugraph::dynamic::block_allocator_t&& allocator,
   cugraph::dynamic::block_storage_t<vertex_t>&& minors,
@@ -541,6 +525,22 @@ graph_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_t(
   graph_.minors                         = std::move(minors);
   graph_.multi_block_metadata_allocator = std::move(multi_block_metadata_allocator);
   graph_.multi_block_metadata           = std::move(multi_block_metadata);
+}
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
+graph_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_t(
+  raft::handle_t const& handle,
+  rmm::device_uvector<edge_t>&& offsets,
+  rmm::device_uvector<vertex_t>&& indices,
+  detail::graph_meta_t<vertex_t, edge_t, false> meta,
+  bool do_expensive_check) requires(!dynamic)
+  : detail::graph_base_t<vertex_t, edge_t>(
+      meta.number_of_vertices, static_cast<edge_t>(indices.size()), meta.properties),
+    graph_(handle)
+{
+  graph_.offsets         = std::move(offsets);
+  graph_.indices         = std::move(indices);
+  graph_.segment_offsets = meta.segment_offsets;
 }
 
 }  // namespace cugraph

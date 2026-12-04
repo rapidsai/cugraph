@@ -932,17 +932,17 @@ class graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>
   static constexpr bool is_multi_gpu          = false;
   static constexpr bool is_dynamic            = dynamic;
 
-  graph_view_t(raft::device_span<edge_t const> offsets,
-               raft::device_span<vertex_t const> indices,
-               graph_view_meta_t<vertex_t, edge_t, store_transposed, false> meta)
-    requires(!dynamic);
-
   graph_view_t(raft::device_span<uint64_t const> major_metadata,
                raft::device_span<typename dynamic::block_storage_t<vertex_t>::iterator const* const>
                  minor_slab_iterators,
                raft::device_span<typename dynamic::block_storage_t<uint64_t>::iterator const* const>
                  multi_block_metadata_slab_iterators,
                graph_view_meta_t<vertex_t, edge_t, store_transposed, false> meta) requires(dynamic);
+
+  graph_view_t(raft::device_span<edge_t const> offsets,
+               raft::device_span<vertex_t const> indices,
+               graph_view_meta_t<vertex_t, edge_t, store_transposed, false> meta)
+    requires(!dynamic);
 
   raft::host_span<vertex_t const> vertex_partition_range_offsets() const
   {
@@ -1138,20 +1138,6 @@ class graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>
                                                    bool do_expensive_check = false) const
     requires(!dynamic);
 
-  raft::device_span<edge_t const> local_edge_partition_offsets(size_t partition_idx = 0) const
-    requires(!dynamic)
-  {
-    assert(partition_idx == 0);
-    return graph_.offsets;
-  }
-
-  raft::device_span<vertex_t const> local_edge_partition_indices(size_t partition_idx = 0) const
-    requires(!dynamic)
-  {
-    assert(partition_idx == 0);
-    return graph_.indices;
-  }
-
   raft::device_span<uint64_t const> local_edge_partition_major_metadata(
     size_t partition_idx = 0) const requires(dynamic)
   {
@@ -1169,6 +1155,20 @@ class graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>
   multi_block_metadata_slab_iterators() const requires(dynamic)
   {
     return graph_.multi_block_metadata_slab_iterators;
+  }
+
+  raft::device_span<edge_t const> local_edge_partition_offsets(size_t partition_idx = 0) const
+    requires(!dynamic)
+  {
+    assert(partition_idx == 0);
+    return graph_.offsets;
+  }
+
+  raft::device_span<vertex_t const> local_edge_partition_indices(size_t partition_idx = 0) const
+    requires(!dynamic)
+  {
+    assert(partition_idx == 0);
+    return graph_.indices;
   }
 
   template <bool transposed = is_storage_transposed>

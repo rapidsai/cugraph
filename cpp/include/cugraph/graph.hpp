@@ -419,12 +419,6 @@ class graph_t<vertex_t, edge_t, store_transposed, false, dynamic>
   {
   }
 
-  graph_t(raft::handle_t const& handle,
-          rmm::device_uvector<edge_t>&& offsets,
-          rmm::device_uvector<vertex_t>&& indices,
-          detail::graph_meta_t<vertex_t, edge_t, false> meta,
-          bool do_expensive_check = false) requires(!dynamic);
-
   // allocator and minors must use detail::dynamic_graph_max_elements_per_edge_data_slab, and
   // multi_block_metadata_allocator and multi_block_metadata must use
   // detail::dynamic_graph_max_elements_per_metadata_slab
@@ -437,7 +431,23 @@ class graph_t<vertex_t, edge_t, store_transposed, false, dynamic>
           edge_t number_of_edges,
           detail::graph_meta_t<vertex_t, edge_t, false> meta) requires(dynamic);
 
+  graph_t(raft::handle_t const& handle,
+          rmm::device_uvector<edge_t>&& offsets,
+          rmm::device_uvector<vertex_t>&& indices,
+          detail::graph_meta_t<vertex_t, edge_t, false> meta,
+          bool do_expensive_check = false) requires(!dynamic);
+
   edge_t number_of_edges() const { return this->number_of_edges_; }
+
+  graph_view_t<vertex_t, edge_t, store_transposed, false, true> view() const requires(dynamic)
+  {
+    return graph_view_t<vertex_t, edge_t, store_transposed, false, true>(
+      raft::device_span<uint64_t const>(graph_.major_metadata.data(), graph_.major_metadata.size()),
+      graph_.minors.slab_iterator_ptrs(),
+      graph_.multi_block_metadata.slab_iterator_ptrs(),
+      graph_view_meta_t<vertex_t, edge_t, store_transposed, false>{
+        this->number_of_vertices(), this->number_of_edges(), this->properties_, std::nullopt});
+  }
 
   graph_view_t<vertex_t, edge_t, store_transposed, false> view() const requires(!dynamic)
   {
@@ -448,16 +458,6 @@ class graph_t<vertex_t, edge_t, store_transposed, false, dynamic>
                                                                    this->number_of_edges(),
                                                                    this->properties_,
                                                                    graph_.segment_offsets});
-  }
-
-  graph_view_t<vertex_t, edge_t, store_transposed, false, true> view() const requires(dynamic)
-  {
-    return graph_view_t<vertex_t, edge_t, store_transposed, false, true>(
-      raft::device_span<uint64_t const>(graph_.major_metadata.data(), graph_.major_metadata.size()),
-      graph_.minors.slab_iterator_ptrs(),
-      graph_.multi_block_metadata.slab_iterator_ptrs(),
-      graph_view_meta_t<vertex_t, edge_t, store_transposed, false>{
-        this->number_of_vertices(), this->number_of_edges(), this->properties_, std::nullopt});
   }
 
  private:

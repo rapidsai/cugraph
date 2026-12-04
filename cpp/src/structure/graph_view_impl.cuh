@@ -587,6 +587,31 @@ graph_view_t<vertex_t, edge_t, store_transposed, true, dynamic>::graph_view_t(
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_view_t(
+  raft::device_span<uint64_t const> major_metadata,
+  raft::device_span<typename dynamic::block_storage_t<vertex_t>::iterator const* const>
+    minor_slab_iterators,
+  raft::device_span<typename dynamic::block_storage_t<uint64_t>::iterator const* const>
+    multi_block_metadata_slab_iterators,
+  graph_view_meta_t<vertex_t, edge_t, store_transposed, false> meta) requires(dynamic)
+  : detail::graph_base_t<vertex_t, edge_t>(
+      meta.number_of_vertices, meta.number_of_edges, meta.properties)
+{
+  graph_.vertex_partition_range_offsets =
+    std::vector<vertex_t>{vertex_t{0}, meta.number_of_vertices};
+  graph_.major_metadata                      = major_metadata;
+  graph_.minor_slab_iterators                = minor_slab_iterators;
+  graph_.multi_block_metadata_slab_iterators = multi_block_metadata_slab_iterators;
+
+  // cheap error checks
+
+  CUGRAPH_EXPECTS(major_metadata.size() == static_cast<size_t>(meta.number_of_vertices),
+                  "Internal Error: major_metadata.size() returns an invalid value.");
+
+  // skip expensive error checks as this function is only called by graph_t
+}
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
+graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_view_t(
   raft::device_span<edge_t const> offsets,
   raft::device_span<vertex_t const> indices,
   graph_view_meta_t<vertex_t, edge_t, store_transposed, false> meta) requires(!dynamic)
@@ -610,31 +635,6 @@ graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_view_t(
     !(meta.segment_offsets).has_value() ||
       ((*(meta.segment_offsets)).size() == (detail::num_sparse_segments_per_vertex_partition + 2)),
     "Internal Error: (*(meta.segment_offsets)).size() returns an invalid value.");
-
-  // skip expensive error checks as this function is only called by graph_t
-}
-
-template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
-graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_view_t(
-  raft::device_span<uint64_t const> major_metadata,
-  raft::device_span<typename dynamic::block_storage_t<vertex_t>::iterator const* const>
-    minor_slab_iterators,
-  raft::device_span<typename dynamic::block_storage_t<uint64_t>::iterator const* const>
-    multi_block_metadata_slab_iterators,
-  graph_view_meta_t<vertex_t, edge_t, store_transposed, false> meta) requires(dynamic)
-  : detail::graph_base_t<vertex_t, edge_t>(
-      meta.number_of_vertices, meta.number_of_edges, meta.properties)
-{
-  graph_.vertex_partition_range_offsets =
-    std::vector<vertex_t>{vertex_t{0}, meta.number_of_vertices};
-  graph_.major_metadata                      = major_metadata;
-  graph_.minor_slab_iterators                = minor_slab_iterators;
-  graph_.multi_block_metadata_slab_iterators = multi_block_metadata_slab_iterators;
-
-  // cheap error checks
-
-  CUGRAPH_EXPECTS(major_metadata.size() == static_cast<size_t>(meta.number_of_vertices),
-                  "Internal Error: major_metadata.size() returns an invalid value.");
 
   // skip expensive error checks as this function is only called by graph_t
 }
