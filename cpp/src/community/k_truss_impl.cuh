@@ -190,7 +190,7 @@ k_truss(raft::handle_t const& handle,
   {
     // 2.1 Exclude self-loops
 
-    if (cur_graph_view.count_self_loops(handle) > edge_t{0}) {
+    if (count_self_loops(handle, cur_graph_view) > edge_t{0}) {
       // 2.1. Exclude self-loops
 
       auto self_loop_edge_mask = make_initialized_edge_property(handle, cur_graph_view, false);
