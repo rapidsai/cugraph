@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2021-2025, NVIDIA CORPORATION.
+ * SPDX-FileCopyrightText: Copyright (c) 2021-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
 #pragma once
@@ -30,6 +30,16 @@ std::tuple<cugraph::dataframe_buffer_type_t<value_t>, cugraph::dataframe_buffer_
 sort(raft::handle_t const& handle,
      cugraph::dataframe_buffer_type_t<value_t> const& first,
      cugraph::dataframe_buffer_type_t<value_t> const& second);
+
+// lexicographic sort on (first, second, third)
+template <typename value_t, typename third_value_t>
+std::tuple<cugraph::dataframe_buffer_type_t<value_t>,
+           cugraph::dataframe_buffer_type_t<value_t>,
+           cugraph::dataframe_buffer_type_t<third_value_t>>
+sort(raft::handle_t const& handle,
+     cugraph::dataframe_buffer_type_t<value_t> const& first,
+     cugraph::dataframe_buffer_type_t<value_t> const& second,
+     cugraph::dataframe_buffer_type_t<third_value_t> const& third);
 
 template <typename key_t, typename value_t>
 std::tuple<cugraph::dataframe_buffer_type_t<key_t>, cugraph::dataframe_buffer_type_t<value_t>>

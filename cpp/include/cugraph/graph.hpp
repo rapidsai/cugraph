@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include <cugraph/dynamic/allocator/block_allocator.hpp>
+#include <cugraph/dynamic/allocator/block_storage.hpp>
 #include <cugraph/export.hpp>
 #include <cugraph/graph_view.hpp>
 #include <cugraph/utilities/error.hpp>
@@ -13,7 +15,9 @@
 
 #include <rmm/device_uvector.hpp>
 
+#include <bit>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -54,6 +58,101 @@ struct graph_meta_t<vertex_t, edge_t, multi_gpu, std::enable_if_t<!multi_gpu>> {
 
   // segment offsets based on vertex degree, relevant only if vertex IDs are renumbered
   std::optional<std::vector<vertex_t>> segment_offsets{std::nullopt};
+};
+
+inline constexpr size_t dynamic_graph_max_elements_per_edge_data_slab = size_t{1} << 23;
+// the maximum local degree is dynamic_graph_max_elements_per_edge_data_slab *
+// dynamic_graph_max_elements_per_metadata_slab
+inline constexpr size_t dynamic_graph_max_elements_per_metadata_slab = size_t{1} << 13;
+
+// adjacency metadata word, from the most significant bit:
+// tag (tag_bits) | cap_log (cap_log_bits) | block_index and size - 1 (block_field_bits) | slab_id
+// (slab_id_bits)
+// The tag selects how the neighbors of a major are stored:
+// 00 (empty_tag): the major has no neighbors, and the remaining 64 - tag_bits bits are 0s
+//     (empty_word).
+// 01 (single_block_tag): the word addresses a block of neighbors.
+// 10 (multi_block_tag): the word addresses a block of multi-block metadata words, and each
+//     multi-block metadata word is a single-block word.
+// 11: unused.
+// A block holds 2^cap_log elements. The block field stores block_index in its upper
+// block_field_bits - cap_log bits and size - 1 (size is in [1, 2^cap_log]) in its lower cap_log
+// bits.
+namespace adjacency_metadata_word {
+static_assert(std::has_single_bit(dynamic_graph_max_elements_per_edge_data_slab) &&
+                std::has_single_bit(dynamic_graph_max_elements_per_metadata_slab),
+              "dynamic graph slab sizes should be powers of two.");
+constexpr int tag_bits     = 2;
+constexpr int cap_log_bits = 5;
+constexpr int block_field_bits =
+  static_cast<int>(std::bit_width(dynamic_graph_max_elements_per_edge_data_slab)) - 1;
+constexpr int slab_id_bits = 64 - tag_bits - cap_log_bits - block_field_bits;
+static_assert(
+  (block_field_bits < (1 << cap_log_bits)) && (slab_id_bits > 0),
+  "dynamic_graph_max_elements_per_edge_data_slab does not fit in the adjacency metadata word.");
+static_assert(dynamic_graph_max_elements_per_metadata_slab <= (size_t{1} << block_field_bits),
+              "dynamic_graph_max_elements_per_metadata_slab does not fit in the block field.");
+
+constexpr int tag_shift             = 64 - tag_bits;
+constexpr uint64_t tag_mask         = uint64_t{3} << tag_shift;
+constexpr uint64_t empty_tag        = uint64_t{0} << tag_shift;
+constexpr uint64_t empty_word       = empty_tag;
+constexpr uint64_t single_block_tag = uint64_t{1} << tag_shift;
+constexpr uint64_t multi_block_tag  = uint64_t{2} << tag_shift;
+constexpr int cap_log_shift         = block_field_bits + slab_id_bits;
+constexpr uint64_t cap_log_mask     = (uint64_t{1} << cap_log_bits) - 1;
+constexpr int block_field_shift     = slab_id_bits;
+constexpr uint64_t block_field_mask = (uint64_t{1} << block_field_bits) - 1;
+constexpr uint64_t slab_id_mask     = (uint64_t{1} << slab_id_bits) - 1;
+// a block in the largest bin spans a whole slab
+constexpr int max_bin = block_field_bits;
+}  // namespace adjacency_metadata_word
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+struct dynamic_graph_t;
+
+// multi-GPU version
+template <typename vertex_t, typename edge_t, bool store_transposed>
+struct dynamic_graph_t<vertex_t, edge_t, store_transposed, true> {
+  dynamic_graph_t(raft::handle_t const& handle)
+    : allocator(dynamic_graph_max_elements_per_edge_data_slab),
+      minors(dynamic_graph_max_elements_per_edge_data_slab, handle.get_stream()),
+      multi_block_metadata_allocator(dynamic_graph_max_elements_per_metadata_slab),
+      multi_block_metadata(dynamic_graph_max_elements_per_metadata_slab, handle.get_stream())
+  {
+  }
+
+  // one 8-byte adjacency metadata word per major, one vector per local edge partition
+  std::vector<rmm::device_uvector<uint64_t>> edge_partition_major_metadata{};
+
+  // shared by every local edge partition
+  dynamic::block_allocator_t allocator;
+  dynamic::block_storage_t<vertex_t> minors;
+  dynamic::block_allocator_t multi_block_metadata_allocator;
+  dynamic::block_storage_t<uint64_t> multi_block_metadata;
+
+  partition_t<vertex_t> partition{};
+};
+
+// single-GPU version
+template <typename vertex_t, typename edge_t, bool store_transposed>
+struct dynamic_graph_t<vertex_t, edge_t, store_transposed, false> {
+  dynamic_graph_t(raft::handle_t const& handle)
+    : major_metadata(0, handle.get_stream()),
+      allocator(dynamic_graph_max_elements_per_edge_data_slab),
+      minors(dynamic_graph_max_elements_per_edge_data_slab, handle.get_stream()),
+      multi_block_metadata_allocator(dynamic_graph_max_elements_per_metadata_slab),
+      multi_block_metadata(dynamic_graph_max_elements_per_metadata_slab, handle.get_stream())
+  {
+  }
+
+  // one 8-byte adjacency metadata word per major
+  rmm::device_uvector<uint64_t> major_metadata;
+
+  dynamic::block_allocator_t allocator;
+  dynamic::block_storage_t<vertex_t> minors;
+  dynamic::block_allocator_t multi_block_metadata_allocator;
+  dynamic::block_storage_t<uint64_t> multi_block_metadata;
 };
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
@@ -123,22 +222,6 @@ struct static_graph_t<vertex_t, edge_t, store_transposed, false> {
 
   // segment offsets based on vertex degree, relevant only if sorted_by_global_degree is true
   std::optional<std::vector<vertex_t>> segment_offsets{};
-};
-
-// placeholder, dynamic graphs are not supported yet
-template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
-struct dynamic_graph_t;
-
-// multi-GPU version
-template <typename vertex_t, typename edge_t, bool store_transposed>
-struct dynamic_graph_t<vertex_t, edge_t, store_transposed, true> {
-  dynamic_graph_t(raft::handle_t const&) {}
-};
-
-// single-GPU version
-template <typename vertex_t, typename edge_t, bool store_transposed>
-struct dynamic_graph_t<vertex_t, edge_t, store_transposed, false> {
-  dynamic_graph_t(raft::handle_t const&) {}
 };
 
 }  // namespace detail
@@ -336,6 +419,18 @@ class graph_t<vertex_t, edge_t, store_transposed, false, dynamic>
   {
   }
 
+  // allocator and minors must use detail::dynamic_graph_max_elements_per_edge_data_slab, and
+  // multi_block_metadata_allocator and multi_block_metadata must use
+  // detail::dynamic_graph_max_elements_per_metadata_slab
+  graph_t(raft::handle_t const& handle,
+          rmm::device_uvector<uint64_t>&& major_metadata,
+          cugraph::dynamic::block_allocator_t&& allocator,
+          cugraph::dynamic::block_storage_t<vertex_t>&& minors,
+          cugraph::dynamic::block_allocator_t&& multi_block_metadata_allocator,
+          cugraph::dynamic::block_storage_t<uint64_t>&& multi_block_metadata,
+          edge_t number_of_edges,
+          detail::graph_meta_t<vertex_t, edge_t, false> meta) requires(dynamic);
+
   graph_t(raft::handle_t const& handle,
           rmm::device_uvector<edge_t>&& offsets,
           rmm::device_uvector<vertex_t>&& indices,
@@ -343,6 +438,16 @@ class graph_t<vertex_t, edge_t, store_transposed, false, dynamic>
           bool do_expensive_check = false) requires(!dynamic);
 
   edge_t number_of_edges() const { return this->number_of_edges_; }
+
+  graph_view_t<vertex_t, edge_t, store_transposed, false, true> view() const requires(dynamic)
+  {
+    return graph_view_t<vertex_t, edge_t, store_transposed, false, true>(
+      raft::device_span<uint64_t const>(graph_.major_metadata.data(), graph_.major_metadata.size()),
+      graph_.minors.slab_iterator_ptrs(),
+      graph_.multi_block_metadata.slab_iterator_ptrs(),
+      graph_view_meta_t<vertex_t, edge_t, store_transposed, false>{
+        this->number_of_vertices(), this->number_of_edges(), this->properties_, std::nullopt});
+  }
 
   graph_view_t<vertex_t, edge_t, store_transposed, false> view() const requires(!dynamic)
   {

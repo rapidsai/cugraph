@@ -509,6 +509,27 @@ graph_t<vertex_t, edge_t, store_transposed, true, dynamic>::graph_t(
 template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 graph_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_t(
   raft::handle_t const& handle,
+  rmm::device_uvector<uint64_t>&& major_metadata,
+  cugraph::dynamic::block_allocator_t&& allocator,
+  cugraph::dynamic::block_storage_t<vertex_t>&& minors,
+  cugraph::dynamic::block_allocator_t&& multi_block_metadata_allocator,
+  cugraph::dynamic::block_storage_t<uint64_t>&& multi_block_metadata,
+  edge_t number_of_edges,
+  detail::graph_meta_t<vertex_t, edge_t, false> meta) requires(dynamic)
+  : detail::graph_base_t<vertex_t, edge_t>(
+      meta.number_of_vertices, number_of_edges, meta.properties),
+    graph_(handle)
+{
+  graph_.major_metadata                 = std::move(major_metadata);
+  graph_.allocator                      = std::move(allocator);
+  graph_.minors                         = std::move(minors);
+  graph_.multi_block_metadata_allocator = std::move(multi_block_metadata_allocator);
+  graph_.multi_block_metadata           = std::move(multi_block_metadata);
+}
+
+template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
+graph_t<vertex_t, edge_t, store_transposed, false, dynamic>::graph_t(
+  raft::handle_t const& handle,
   rmm::device_uvector<edge_t>&& offsets,
   rmm::device_uvector<vertex_t>&& indices,
   detail::graph_meta_t<vertex_t, edge_t, false> meta,

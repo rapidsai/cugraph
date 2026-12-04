@@ -34,16 +34,36 @@ class Tests_BlockStorage : public ::testing::Test {
   virtual void TearDown() {}
 };
 
+template <typename Iterator>
+auto get_slab_iterator_ptr(raft::device_span<Iterator const* const> slab_iterator_ptrs,
+                           size_t bin,
+                           cuda::stream_ref stream)
+{
+  Iterator const* slab_iterator_ptr{};
+  raft::update_host(&slab_iterator_ptr, slab_iterator_ptrs.data() + bin, size_t{1}, stream);
+  stream.sync();
+  return slab_iterator_ptr;
+}
+
 template <typename T>
 auto get_slab_iterator_ptr(cugraph::dynamic::block_storage_t<T> const& storage,
                            size_t bin,
                            cuda::stream_ref stream)
 {
-  auto const slab_iterator_ptrs = storage.slab_iterator_ptrs();
-  typename cugraph::dynamic::block_storage_t<T>::iterator const* slab_iterator_ptr{};
-  raft::update_host(&slab_iterator_ptr, slab_iterator_ptrs.data() + bin, size_t{1}, stream);
+  return get_slab_iterator_ptr(storage.slab_iterator_ptrs(), bin, stream);
+}
+
+template <typename Iterator>
+auto get_slab_iterator(raft::device_span<Iterator const* const> slab_iterator_ptrs,
+                       size_t bin,
+                       size_t slab_id,
+                       cuda::stream_ref stream)
+{
+  auto const slab_iterator_ptr = get_slab_iterator_ptr(slab_iterator_ptrs, bin, stream);
+  Iterator slab_iterator{};
+  raft::update_host(&slab_iterator, slab_iterator_ptr + slab_id, size_t{1}, stream);
   stream.sync();
-  return slab_iterator_ptr;
+  return slab_iterator;
 }
 
 template <typename T>
@@ -52,11 +72,7 @@ auto get_slab_iterator(cugraph::dynamic::block_storage_t<T> const& storage,
                        size_t slab_id,
                        cuda::stream_ref stream)
 {
-  auto const slab_iterator_ptr = get_slab_iterator_ptr(storage, bin, stream);
-  typename cugraph::dynamic::block_storage_t<T>::iterator slab_iterator{};
-  raft::update_host(&slab_iterator, slab_iterator_ptr + slab_id, size_t{1}, stream);
-  stream.sync();
-  return slab_iterator;
+  return get_slab_iterator(storage.slab_iterator_ptrs(), bin, slab_id, stream);
 }
 
 template <typename T>
@@ -90,6 +106,28 @@ TEST_F(Tests_BlockStorage, AppendSlabGrowsVector)
   EXPECT_NE(slab0, nullptr);
   EXPECT_NE(slab1, nullptr);
   EXPECT_NE(slab0, slab1);
+  EXPECT_EQ(get_slab_iterator_ptr(storage, size_t{0}, handle.get_stream()), nullptr);
+}
+
+TEST_F(Tests_BlockStorage, EmptyPlaceholder)
+{
+  raft::handle_t handle;
+  cugraph::dynamic::block_storage_t<int32_t> storage{};
+
+  EXPECT_THROW(storage.slab_iterator_ptrs(), cugraph::logic_error);
+  EXPECT_THROW(storage.allocate_slab(Tests_BlockStorage::k_bin, size_t{0}, handle.get_stream()),
+               cugraph::logic_error);
+  EXPECT_THROW(storage.release_slab(Tests_BlockStorage::k_bin, size_t{0}, handle.get_stream()),
+               cugraph::logic_error);
+
+  storage = cugraph::dynamic::block_storage_t<int32_t>(Tests_BlockStorage::k_max_elements_per_slab,
+                                                       handle.get_stream());
+  storage.allocate_slab(Tests_BlockStorage::k_bin, size_t{0}, handle.get_stream());
+
+  EXPECT_EQ(storage.slab_iterator_ptrs().size(),
+            cugraph::dynamic::block_storage_t<int32_t>::num_bins_v);
+  EXPECT_NE(get_slab_iterator(storage, Tests_BlockStorage::k_bin, size_t{0}, handle.get_stream()),
+            nullptr);
   EXPECT_EQ(get_slab_iterator_ptr(storage, size_t{0}, handle.get_stream()), nullptr);
 }
 
@@ -136,9 +174,11 @@ TEST_F(Tests_BlockStorage, TupleSlabBuffer)
     Tests_BlockStorage::k_max_elements_per_slab, handle.get_stream());
   storage.allocate_slab(size_t{1}, size_t{0}, handle.get_stream());
 
-  auto const slab_iterator = get_slab_iterator(storage, size_t{1}, size_t{0}, handle.get_stream());
-  EXPECT_NE(cuda::std::get<0>(slab_iterator.get_iterator_tuple()), nullptr);
-  EXPECT_NE(cuda::std::get<1>(slab_iterator.get_iterator_tuple()), nullptr);
+  auto const [int32_slab_iterator_ptrs, float_slab_iterator_ptrs] = storage.slab_iterator_ptrs();
+  EXPECT_NE(get_slab_iterator(int32_slab_iterator_ptrs, size_t{1}, size_t{0}, handle.get_stream()),
+            nullptr);
+  EXPECT_NE(get_slab_iterator(float_slab_iterator_ptrs, size_t{1}, size_t{0}, handle.get_stream()),
+            nullptr);
 }
 
 TEST_F(Tests_BlockStorage, ReleaseMiddleSlabKeepsId)
