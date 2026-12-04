@@ -69,8 +69,8 @@ inline constexpr size_t dynamic_graph_max_elements_per_metadata_slab = size_t{1}
 // tag (tag_bits) | cap_log (cap_log_bits) | block_index and size - 1 (block_field_bits) | slab_id
 // (slab_id_bits)
 // The tag selects how the neighbors of a major are stored:
-// 00 (inline_tag): the remaining 64 - tag_bits bits store the vertex ID of the only neighbor, or
-//     are all 1s if the major has no neighbors (empty_inline_word).
+// 00 (empty_tag): the major has no neighbors, and the remaining 64 - tag_bits bits are 0s
+//     (empty_word).
 // 01 (single_block_tag): the word addresses a block of neighbors.
 // 10 (multi_block_tag): the word addresses a block of multi-block metadata words, and each
 //     multi-block metadata word is a single-block word.
@@ -93,17 +93,17 @@ static_assert(
 static_assert(dynamic_graph_max_elements_per_metadata_slab <= (size_t{1} << block_field_bits),
               "dynamic_graph_max_elements_per_metadata_slab does not fit in the block field.");
 
-constexpr int tag_shift              = 64 - tag_bits;
-constexpr uint64_t tag_mask          = uint64_t{3} << tag_shift;
-constexpr uint64_t inline_tag        = uint64_t{0} << tag_shift;
-constexpr uint64_t empty_inline_word = inline_tag | ~tag_mask;
-constexpr uint64_t single_block_tag  = uint64_t{1} << tag_shift;
-constexpr uint64_t multi_block_tag   = uint64_t{2} << tag_shift;
-constexpr int cap_log_shift          = block_field_bits + slab_id_bits;
-constexpr uint64_t cap_log_mask      = (uint64_t{1} << cap_log_bits) - 1;
-constexpr int block_field_shift      = slab_id_bits;
-constexpr uint64_t block_field_mask  = (uint64_t{1} << block_field_bits) - 1;
-constexpr uint64_t slab_id_mask      = (uint64_t{1} << slab_id_bits) - 1;
+constexpr int tag_shift             = 64 - tag_bits;
+constexpr uint64_t tag_mask         = uint64_t{3} << tag_shift;
+constexpr uint64_t empty_tag        = uint64_t{0} << tag_shift;
+constexpr uint64_t empty_word       = empty_tag;
+constexpr uint64_t single_block_tag = uint64_t{1} << tag_shift;
+constexpr uint64_t multi_block_tag  = uint64_t{2} << tag_shift;
+constexpr int cap_log_shift         = block_field_bits + slab_id_bits;
+constexpr uint64_t cap_log_mask     = (uint64_t{1} << cap_log_bits) - 1;
+constexpr int block_field_shift     = slab_id_bits;
+constexpr uint64_t block_field_mask = (uint64_t{1} << block_field_bits) - 1;
+constexpr uint64_t slab_id_mask     = (uint64_t{1} << slab_id_bits) - 1;
 // a block in the largest bin spans a whole slab
 constexpr int max_bin = block_field_bits;
 }  // namespace adjacency_metadata_word

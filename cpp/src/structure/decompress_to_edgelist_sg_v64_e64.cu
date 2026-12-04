@@ -98,7 +98,7 @@ template CUGRAPH_EXPORT std::tuple<rmm::device_uvector<int64_t>,
 decompress_to_edgelist<int64_t, int64_t, false, false, true>(
   raft::handle_t const& handle,
   graph_view_t<int64_t, int64_t, false, false, true> const& graph_view,
-  std::vector<edge_arithmetic_property_view_t<int64_t>> const& edge_property_views,
+  std::vector<edge_arithmetic_property_view_t<int64_t, true>> const& edge_property_views,
   std::optional<vertex_property_view_t<int64_t, int64_t const*>> renumber_map,
   std::optional<large_buffer_type_t> large_buffer_type,
   bool do_expensive_check);
@@ -109,7 +109,7 @@ template CUGRAPH_EXPORT std::tuple<rmm::device_uvector<int64_t>,
 decompress_to_edgelist<int64_t, int64_t, true, false, true>(
   raft::handle_t const& handle,
   graph_view_t<int64_t, int64_t, true, false, true> const& graph_view,
-  std::vector<edge_arithmetic_property_view_t<int64_t>> const& edge_property_views,
+  std::vector<edge_arithmetic_property_view_t<int64_t, true>> const& edge_property_views,
   std::optional<vertex_property_view_t<int64_t, int64_t const*>> renumber_map,
   std::optional<large_buffer_type_t> large_buffer_type,
   bool do_expensive_check);

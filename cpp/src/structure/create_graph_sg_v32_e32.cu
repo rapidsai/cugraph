@@ -71,7 +71,7 @@ create_graph<int32_t, int32_t, true, false>(
   bool do_expensive_check);
 
 template CUGRAPH_EXPORT std::tuple<graph_t<int32_t, int32_t, false, false, true>,
-                                   std::vector<edge_arithmetic_property_t<int32_t>>,
+                                   std::vector<edge_arithmetic_property_t<int32_t, true>>,
                                    std::optional<vertex_property_t<int32_t, int32_t>>>
 create_graph<int32_t, int32_t, false, false, true>(
   raft::handle_t const& handle,
@@ -86,7 +86,7 @@ create_graph<int32_t, int32_t, false, false, true>(
   bool do_expensive_check);
 
 template CUGRAPH_EXPORT std::tuple<graph_t<int32_t, int32_t, true, false, true>,
-                                   std::vector<edge_arithmetic_property_t<int32_t>>,
+                                   std::vector<edge_arithmetic_property_t<int32_t, true>>,
                                    std::optional<vertex_property_t<int32_t, int32_t>>>
 create_graph<int32_t, int32_t, true, false, true>(
   raft::handle_t const& handle,
@@ -101,7 +101,7 @@ create_graph<int32_t, int32_t, true, false, true>(
   bool do_expensive_check);
 
 template CUGRAPH_EXPORT std::tuple<graph_t<int32_t, int32_t, false, false, true>,
-                                   std::vector<edge_arithmetic_property_t<int32_t>>,
+                                   std::vector<edge_arithmetic_property_t<int32_t, true>>,
                                    std::optional<vertex_property_t<int32_t, int32_t>>>
 create_graph<int32_t, int32_t, false, false, true>(
   raft::handle_t const& handle,
@@ -116,7 +116,7 @@ create_graph<int32_t, int32_t, false, false, true>(
   bool do_expensive_check);
 
 template CUGRAPH_EXPORT std::tuple<graph_t<int32_t, int32_t, true, false, true>,
-                                   std::vector<edge_arithmetic_property_t<int32_t>>,
+                                   std::vector<edge_arithmetic_property_t<int32_t, true>>,
                                    std::optional<vertex_property_t<int32_t, int32_t>>>
 create_graph<int32_t, int32_t, true, false, true>(
   raft::handle_t const& handle,

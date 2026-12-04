@@ -5,8 +5,10 @@
 
 #pragma once
 
+#include <cugraph/arithmetic_variant_types.hpp>
 #include <cugraph/dynamic/allocator/block_allocator.hpp>
 #include <cugraph/dynamic/allocator/block_storage.hpp>
+#include <cugraph/edge_property.hpp>
 #include <cugraph/graph.hpp>
 #include <cugraph/utilities/error.hpp>
 #include <cugraph/utilities/thrust_wrappers/fill.hpp>
@@ -74,24 +76,91 @@ __host__ __device__ inline uint64_t encode_adjacency_metadata_word(
          uint64_t{block.slab_id};
 }
 
+// returns the bin, the slab ID, and the offset (within the slab) of the neighbor slot of the e'th
+// edge in compressed sparse order (valid only for the adjacency built by build_dynamic_adjacency,
+// which fills every neighbor block of a multi-block list but the last)
+template <typename vertex_t, typename edge_t>
+struct compressed_edge_to_neighbor_slot_t {
+  raft::device_span<edge_t const> offsets{};
+  uint64_t const* major_metadata{};
+  raft::device_span<uint64_t* const* const> multi_block_metadata_ptrs{};
+
+  __device__ cuda::std::tuple<size_t, size_t, size_t> operator()(edge_t e) const
+  {
+    auto major = static_cast<vertex_t>(
+      cuda::std::distance(offsets.begin() + 1,
+                          thrust::upper_bound(thrust::seq, offsets.begin() + 1, offsets.end(), e)));
+    auto word   = major_metadata[major];
+    auto offset = static_cast<size_t>(e - offsets[major]);
+    if ((word & adjacency_metadata_word::tag_mask) == adjacency_metadata_word::multi_block_tag) {
+      auto [bin, slab_id, first] = decode_block_location(word);
+      word =
+        multi_block_metadata_ptrs[bin][slab_id]
+                                 [first + (offset >> adjacency_metadata_word::block_field_bits)];
+      offset = offset & adjacency_metadata_word::block_field_mask;
+    }
+    auto [bin, slab_id, first] = decode_block_location(word);
+    return cuda::std::make_tuple(bin, slab_id, first + offset);
+  }
+};
+
+// values are in compressed sparse order, and minor_slabs lists the (bin, slab ID) of every minors
+// slab in allocation order
+template <typename vertex_t, typename edge_t, typename T>
+edge_property_t<edge_t, T, true> build_dynamic_edge_property(
+  raft::handle_t const& handle,
+  rmm::device_uvector<T>&& values,
+  std::vector<std::tuple<size_t, size_t>> const& minor_slabs,
+  compressed_edge_to_neighbor_slot_t<vertex_t, edge_t> to_neighbor_slot)
+{
+  dynamic::block_storage_t<T> storage(dynamic_graph_max_elements_per_edge_data_slab,
+                                      handle.get_stream());
+  for (auto [bin, slab_id] : minor_slabs) {
+    storage.allocate_slab(bin, slab_id, handle.get_stream());
+  }
+  thrust::for_each(handle.get_thrust_policy(),
+                   thrust::make_counting_iterator(edge_t{0}),
+                   thrust::make_counting_iterator(static_cast<edge_t>(values.size())),
+                   [values     = raft::device_span<T const>(values.data(), values.size()),
+                    value_ptrs = storage.slab_iterator_ptrs(),
+                    to_neighbor_slot] __device__(edge_t e) {
+                     auto [bin, slab_id, offset]      = to_neighbor_slot(e);
+                     value_ptrs[bin][slab_id][offset] = values[e];
+                   });
+  values.resize(0, handle.get_stream());
+  values.shrink_to_fit(handle.get_stream());
+
+  return edge_property_t<edge_t, T, true>(handle, std::move(storage));
+}
+
 /**
  * @brief Build dynamic adjacency storage from compressed sparse (CSR or CSC) offsets and indices.
  *
+ * @param edge_properties Edge property values in the order of @p indices.
  * @return Tuple of one 8-byte adjacency metadata word per major, the block allocator and the block
- * storage holding the minors, and the block allocator and the block storage holding the
- * multi-block metadata words of the multi-block neighbor lists. Neighbor lists keep the order
- * in @p indices.
+ * storage holding the minors, the block allocator and the block storage holding the multi-block
+ * metadata words of the multi-block neighbor lists, and one dynamic edge property per element of
+ * @p edge_properties (in the same order). Neighbor lists keep the order in @p indices.
  */
 template <typename vertex_t, typename edge_t>
 std::tuple<rmm::device_uvector<uint64_t>,
            dynamic::block_allocator_t,
            dynamic::block_storage_t<vertex_t>,
            dynamic::block_allocator_t,
-           dynamic::block_storage_t<uint64_t>>
+           dynamic::block_storage_t<uint64_t>,
+           std::vector<edge_arithmetic_property_t<edge_t, true>>>
 build_dynamic_adjacency(raft::handle_t const& handle,
                         rmm::device_uvector<edge_t>&& offsets,
-                        rmm::device_uvector<vertex_t>&& indices)
+                        rmm::device_uvector<vertex_t>&& indices,
+                        std::vector<arithmetic_device_uvector_t>&& edge_properties)
 {
+  for (auto& edge_property : edge_properties) {
+    CUGRAPH_EXPECTS(
+      variant_type_dispatch(edge_property, [](auto& values) { return values.size(); }) ==
+        indices.size(),
+      "Invalid input argument: edge property size does not match the number of edges.");
+  }
+
   // FIXME: offsets and indices stay alive until every neighbor is copied to minors, so the peak
   // memory footprint is roughly 2-3x the static graph's. Build in major-range chunks (allocate
   // blocks and copy neighbors per chunk, then free that chunk's offsets and indices) to bring the
@@ -102,9 +171,6 @@ build_dynamic_adjacency(raft::handle_t const& handle,
 
   auto num_vertices = static_cast<vertex_t>(offsets.size() - 1);
 
-  // FIXME: if every vertex ID fits in the 64 - tag_bits payload bits (all 1s are reserved for
-  // empty_inline_word), store the neighbor of a degree 1 major inline in its metadata word
-  // instead of allocating a block.
   rmm::device_uvector<uint8_t> bins(num_vertices, handle.get_stream());
   thrust::tabulate(handle.get_thrust_policy(),
                    bins.begin(),
@@ -172,11 +238,15 @@ build_dynamic_adjacency(raft::handle_t const& handle,
   dynamic::block_storage_t<uint64_t> multi_block_metadata(
     dynamic_graph_max_elements_per_metadata_slab, handle.get_stream());
 
-  auto allocate_neighbor_block_runs = [&handle, &allocator, &minors](size_t block_size,
-                                                                     size_t count) {
+  // (bin, slab ID) of every allocated minors slab, in allocation order
+  std::vector<std::tuple<size_t, size_t>> h_minor_slabs{};
+  auto allocate_neighbor_block_runs = [&handle, &allocator, &minors, &h_minor_slabs](
+                                        size_t block_size, size_t count) {
     auto [runs, slab_ids] = allocator.allocate_runs(block_size, count);
+    auto bin              = static_cast<size_t>(std::bit_width(block_size) - 1);
     for (auto slab_id : slab_ids) {
-      minors.allocate_slab(std::bit_width(block_size) - 1, slab_id, handle.get_stream());
+      minors.allocate_slab(bin, slab_id, handle.get_stream());
+      h_minor_slabs.emplace_back(bin, slab_id);
     }
     return std::move(runs);
   };
@@ -235,7 +305,7 @@ build_dynamic_adjacency(raft::handle_t const& handle,
   cugraph::fill(handle.get_thrust_policy(),
                 major_metadata.begin(),
                 major_metadata.end(),
-                adjacency_metadata_word::empty_inline_word);
+                adjacency_metadata_word::empty_word);
 
   if (majors.size() > 0) {
     rmm::device_uvector<dynamic::block_location_run_t> runs(h_runs.size(), handle.get_stream());
@@ -316,42 +386,43 @@ build_dynamic_adjacency(raft::handle_t const& handle,
   majors.resize(0, handle.get_stream());
   majors.shrink_to_fit(handle.get_stream());
 
-  thrust::for_each(
-    handle.get_thrust_policy(),
-    thrust::make_counting_iterator(edge_t{0}),
-    thrust::make_counting_iterator(static_cast<edge_t>(indices.size())),
-    [offsets                   = raft::device_span<edge_t const>(offsets.data(), offsets.size()),
-     indices                   = raft::device_span<vertex_t const>(indices.data(), indices.size()),
-     major_metadata            = major_metadata.data(),
-     minor_ptrs                = minors.slab_iterator_ptrs(),
-     multi_block_metadata_ptrs = multi_block_metadata.slab_iterator_ptrs()] __device__(edge_t e) {
-      auto major  = static_cast<vertex_t>(cuda::std::distance(
-        offsets.begin() + 1,
-        thrust::upper_bound(thrust::seq, offsets.begin() + 1, offsets.end(), e)));
-      auto word   = major_metadata[major];
-      auto offset = static_cast<size_t>(e - offsets[major]);
-      if ((word & adjacency_metadata_word::tag_mask) == adjacency_metadata_word::multi_block_tag) {
-        // valid only because this function fills every neighbor block of a multi-block list but
-        // the last
-        auto [bin, slab_id, first] = decode_block_location(word);
-        word =
-          multi_block_metadata_ptrs[bin][slab_id]
-                                   [first + (offset >> adjacency_metadata_word::block_field_bits)];
-        offset = offset & adjacency_metadata_word::block_field_mask;
-      }
-      auto [bin, slab_id, first]               = decode_block_location(word);
-      minor_ptrs[bin][slab_id][first + offset] = indices[e];
-    });
-  offsets.resize(0, handle.get_stream());
-  offsets.shrink_to_fit(handle.get_stream());
+  auto num_edges = static_cast<edge_t>(indices.size());
+  compressed_edge_to_neighbor_slot_t<vertex_t, edge_t> to_neighbor_slot{
+    raft::device_span<edge_t const>(offsets.data(), offsets.size()),
+    major_metadata.data(),
+    multi_block_metadata.slab_iterator_ptrs()};
+
+  thrust::for_each(handle.get_thrust_policy(),
+                   thrust::make_counting_iterator(edge_t{0}),
+                   thrust::make_counting_iterator(num_edges),
+                   [indices    = raft::device_span<vertex_t const>(indices.data(), indices.size()),
+                    minor_ptrs = minors.slab_iterator_ptrs(),
+                    to_neighbor_slot] __device__(edge_t e) {
+                     auto [bin, slab_id, offset]      = to_neighbor_slot(e);
+                     minor_ptrs[bin][slab_id][offset] = indices[e];
+                   });
   indices.resize(0, handle.get_stream());
   indices.shrink_to_fit(handle.get_stream());
+
+  std::vector<edge_arithmetic_property_t<edge_t, true>> dynamic_edge_properties{};
+  dynamic_edge_properties.reserve(edge_properties.size());
+  for (auto& edge_property : edge_properties) {
+    variant_type_dispatch(
+      edge_property,
+      [&handle, &h_minor_slabs, &dynamic_edge_properties, to_neighbor_slot](auto& values) {
+        dynamic_edge_properties.push_back(
+          build_dynamic_edge_property(handle, std::move(values), h_minor_slabs, to_neighbor_slot));
+      });
+  }
+  offsets.resize(0, handle.get_stream());
+  offsets.shrink_to_fit(handle.get_stream());
 
   return std::make_tuple(std::move(major_metadata),
                          std::move(allocator),
                          std::move(minors),
                          std::move(multi_block_metadata_allocator),
-                         std::move(multi_block_metadata));
+                         std::move(multi_block_metadata),
+                         std::move(dynamic_edge_properties));
 }
 
 }  // namespace detail

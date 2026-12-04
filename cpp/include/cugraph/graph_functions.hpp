@@ -769,7 +769,7 @@ decompress_to_edgelist(
  * or multi-GPU (true).
  * @tparam dynamic Flag indicating whether @p graph_view is a view of a dynamic graph (true) or a
  * static graph (false). Dynamic graphs are currently supported only in single-GPU, without edge
- * properties and edge masks.
+ * masks.
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param graph_view Graph view object of the graph to be decompressed.
@@ -796,7 +796,7 @@ std::tuple<rmm::device_uvector<vertex_t>,
 decompress_to_edgelist(
   raft::handle_t const& handle,
   graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic> const& graph_view,
-  std::vector<edge_arithmetic_property_view_t<edge_t>> const& edge_property_views,
+  std::vector<edge_arithmetic_property_view_t<edge_t, dynamic>> const& edge_property_views,
   std::optional<vertex_property_view_t<vertex_t, vertex_t const*>> renumber_map,
   std::optional<large_buffer_type_t> large_buffer_type = std::nullopt,
   bool do_expensive_check                              = false);
@@ -1471,7 +1471,7 @@ template <typename vertex_t,
           bool multi_gpu,
           bool dynamic = false>
 std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>,
-           std::vector<edge_arithmetic_property_t<edge_t>>,
+           std::vector<edge_arithmetic_property_t<edge_t, dynamic>>,
            std::optional<vertex_property_t<vertex_t, vertex_t>>>
 create_graph(raft::handle_t const& handle,
              std::optional<rmm::device_uvector<vertex_t>>&& vertices,
@@ -1593,7 +1593,7 @@ template <typename vertex_t,
           bool multi_gpu,
           bool dynamic = false>
 std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>,
-           std::vector<edge_arithmetic_property_t<edge_t>>,
+           std::vector<edge_arithmetic_property_t<edge_t, dynamic>>,
            std::optional<vertex_property_t<vertex_t, vertex_t>>>
 create_graph(raft::handle_t const& handle,
              std::optional<rmm::device_uvector<vertex_t>>&& vertices,

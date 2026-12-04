@@ -1425,7 +1425,7 @@ template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_
 std::enable_if_t<
   !multi_gpu,
   std::tuple<cugraph::graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>,
-             std::vector<edge_arithmetic_property_t<edge_t>>,
+             std::vector<edge_arithmetic_property_t<edge_t, dynamic>>,
              std::optional<vertex_property_t<vertex_t, vertex_t>>>>
 create_graph_impl(raft::handle_t const& handle,
                   std::optional<rmm::device_uvector<vertex_t>>&& vertices,
@@ -1444,8 +1444,6 @@ create_graph_impl(raft::handle_t const& handle,
     "std::numeric_limits<vertex_t>::Max().");
   CUGRAPH_EXPECTS(edgelist_srcs.size() == edgelist_dsts.size(),
                   "Invalid input arguments: edgelist_srcs.size() != edgelist_dsts.size().");
-  CUGRAPH_EXPECTS(!dynamic || edgelist_edge_properties.empty(),
-                  "Unimplemented: dynamic graphs do not support edge properties yet.");
 
   std::for_each(edgelist_edge_properties.begin(),
                 edgelist_edge_properties.end(),
@@ -1652,26 +1650,18 @@ create_graph_impl(raft::handle_t const& handle,
       });
   }
 
-  // 3. create a graph and an edge_property_t object.
-
-  std::vector<edge_arithmetic_property_t<edge_t>> new_edge_properties{};
-  std::for_each(
-    edge_properties.begin(), edge_properties.end(), [&new_edge_properties](auto&& edge_property) {
-      variant_type_dispatch(edge_property, [&new_edge_properties](auto&& edge_property) {
-        using edge_property_type = typename std::decay_t<decltype(edge_property)>::value_type;
-        std::vector<rmm::device_uvector<edge_property_type>> buffers{};
-        buffers.push_back(std::move(edge_property));
-        new_edge_properties.push_back(
-          edge_property_t<edge_t, edge_property_type>(std::move(buffers)));
-      });
-    });
-
-  // 4. graph_t constructor
+  // 3. create a graph and edge_property_t objects.
 
   if constexpr (dynamic) {
     auto number_of_edges = static_cast<edge_t>(indices.size());
-    auto [major_metadata, allocator, minors, multi_block_metadata_allocator, multi_block_metadata] =
-      detail::build_dynamic_adjacency(handle, std::move(offsets), std::move(indices));
+    auto [major_metadata,
+          allocator,
+          minors,
+          multi_block_metadata_allocator,
+          multi_block_metadata,
+          new_edge_properties] =
+      detail::build_dynamic_adjacency(
+        handle, std::move(offsets), std::move(indices), std::move(edge_properties));
 
     return std::make_tuple(
       cugraph::graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>(
@@ -1688,6 +1678,18 @@ create_graph_impl(raft::handle_t const& handle,
                    std::move(*renumber_map_labels), num_vertices))
                : std::nullopt);
   } else {
+    std::vector<edge_arithmetic_property_t<edge_t>> new_edge_properties{};
+    std::for_each(
+      edge_properties.begin(), edge_properties.end(), [&new_edge_properties](auto&& edge_property) {
+        variant_type_dispatch(edge_property, [&new_edge_properties](auto&& edge_property) {
+          using edge_property_type = typename std::decay_t<decltype(edge_property)>::value_type;
+          std::vector<rmm::device_uvector<edge_property_type>> buffers{};
+          buffers.push_back(std::move(edge_property));
+          new_edge_properties.push_back(
+            edge_property_t<edge_t, edge_property_type>(std::move(buffers)));
+        });
+      });
+
     return std::make_tuple(
       cugraph::graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>(
         handle,
@@ -1708,7 +1710,7 @@ template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_
 std::enable_if_t<
   !multi_gpu,
   std::tuple<cugraph::graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>,
-             std::vector<edge_arithmetic_property_t<edge_t>>,
+             std::vector<edge_arithmetic_property_t<edge_t, dynamic>>,
              std::optional<vertex_property_t<vertex_t, vertex_t>>>>
 create_graph_impl(raft::handle_t const& handle,
                   std::optional<rmm::device_uvector<vertex_t>>&& local_vertices,
@@ -1883,7 +1885,7 @@ create_graph_impl(raft::handle_t const& handle,
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu, bool dynamic>
 std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>,
-           std::vector<edge_arithmetic_property_t<edge_t>>,
+           std::vector<edge_arithmetic_property_t<edge_t, dynamic>>,
            std::optional<vertex_property_t<vertex_t, vertex_t>>>
 create_graph(raft::handle_t const& handle,
              std::optional<rmm::device_uvector<vertex_t>>&& vertices,
@@ -1911,7 +1913,7 @@ create_graph(raft::handle_t const& handle,
 
 template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu, bool dynamic>
 std::tuple<cugraph::graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>,
-           std::vector<edge_arithmetic_property_t<edge_t>>,
+           std::vector<edge_arithmetic_property_t<edge_t, dynamic>>,
            std::optional<vertex_property_t<vertex_t, vertex_t>>>
 create_graph(raft::handle_t const& handle,
              std::optional<rmm::device_uvector<vertex_t>>&& vertices,

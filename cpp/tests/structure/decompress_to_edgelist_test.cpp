@@ -51,9 +51,6 @@ class Tests_DecompressToEdgelist
   void run_current_test(DecompressToEdgelist_Usecase const& decompress_usecase,
                         input_usecase_t const& input_usecase)
   {
-    // dynamic graphs do not support edge properties yet
-    if (dynamic && decompress_usecase.test_weighted) { return; }
-
     raft::handle_t handle{};
     HighResTimer hr_timer{};
 
@@ -98,8 +95,8 @@ class Tests_DecompressToEdgelist
 
     auto edge_weights =
       edge_properties.size() > 0
-        ? std::make_optional(
-            std::move(std::get<cugraph::edge_property_t<edge_t, weight_t>>(edge_properties[0])))
+        ? std::make_optional(std::move(
+            std::get<cugraph::edge_property_t<edge_t, weight_t, dynamic>>(edge_properties[0])))
         : std::nullopt;
 
     if (cugraph::test::g_perf) {
@@ -120,8 +117,9 @@ class Tests_DecompressToEdgelist
         handle,
         graph_view,
         edge_weights
-          ? std::vector<cugraph::edge_arithmetic_property_view_t<edge_t>>{edge_weights->view()}
-          : std::vector<cugraph::edge_arithmetic_property_view_t<edge_t>>{},
+          ? std::vector<cugraph::edge_arithmetic_property_view_t<edge_t, dynamic>>{edge_weights
+                                                                                     ->view()}
+          : std::vector<cugraph::edge_arithmetic_property_view_t<edge_t, dynamic>>{},
         d_renumber_map_labels ? std::make_optional(d_renumber_map_labels->view()) : std::nullopt);
 
     if (cugraph::test::g_perf) {
