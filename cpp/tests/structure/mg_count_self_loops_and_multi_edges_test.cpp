@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2021-2025, NVIDIA CORPORATION.
+ * SPDX-FileCopyrightText: Copyright (c) 2021-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -65,7 +65,7 @@ class Tests_MGCountSelfLoopsAndMultiEdges
     }
 
     cugraph::graph_t<vertex_t, edge_t, store_transposed, true> mg_graph(*handle_);
-    std::optional<rmm::device_uvector<vertex_t>> mg_renumber_map{std::nullopt};
+    std::optional<cugraph::vertex_property_t<vertex_t, vertex_t>> mg_renumber_map{std::nullopt};
     std::tie(mg_graph, std::ignore, mg_renumber_map) =
       cugraph::test::construct_graph<vertex_t, edge_t, weight_t, store_transposed, true>(
         *handle_, input_usecase, false, true);
@@ -87,7 +87,7 @@ class Tests_MGCountSelfLoopsAndMultiEdges
       hr_timer.start("MG Counting self-loops");
     }
 
-    auto num_self_loops = mg_graph_view.count_self_loops(*handle_);
+    auto num_self_loops = cugraph::count_self_loops(*handle_, mg_graph_view);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement
@@ -102,7 +102,7 @@ class Tests_MGCountSelfLoopsAndMultiEdges
       hr_timer.start("MG Counting multi-edges");
     }
 
-    auto num_multi_edges = mg_graph_view.count_multi_edges(*handle_);
+    auto num_multi_edges = cugraph::count_multi_edges(*handle_, mg_graph_view);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement
@@ -124,8 +124,7 @@ class Tests_MGCountSelfLoopsAndMultiEdges
           std::optional<cugraph::edge_property_view_t<edge_t, weight_t const*>>{std::nullopt},
           std::optional<cugraph::edge_property_view_t<edge_t, edge_t const*>>{std::nullopt},
           std::optional<cugraph::edge_property_view_t<edge_t, edge_type_t const*>>{std::nullopt},
-          std::make_optional<raft::device_span<vertex_t const>>((*mg_renumber_map).data(),
-                                                                (*mg_renumber_map).size()),
+          std::make_optional(mg_renumber_map->view()),
           false);
 
       if (handle_->get_comms().get_rank() == 0) {
@@ -135,8 +134,8 @@ class Tests_MGCountSelfLoopsAndMultiEdges
 
         // 3-2. run SG count_self_loops & count_multi_edges
 
-        auto sg_num_self_loops  = sg_graph_view.count_self_loops(*handle_);
-        auto sg_num_multi_edges = sg_graph_view.count_multi_edges(*handle_);
+        auto sg_num_self_loops  = cugraph::count_self_loops(*handle_, sg_graph_view);
+        auto sg_num_multi_edges = cugraph::count_multi_edges(*handle_, sg_graph_view);
 
         // 3-3. compare
 

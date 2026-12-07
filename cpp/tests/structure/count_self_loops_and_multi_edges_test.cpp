@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2020-2025, NVIDIA CORPORATION.
+ * SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -81,7 +81,8 @@ class Tests_CountSelfLoopsAndMultiEdges
     }
 
     cugraph::graph_t<vertex_t, edge_t, store_transposed, false> graph(handle);
-    std::optional<rmm::device_uvector<vertex_t>> d_renumber_map_labels{std::nullopt};
+    std::optional<cugraph::vertex_property_t<vertex_t, vertex_t>> d_renumber_map_labels{
+      std::nullopt};
     std::tie(graph, std::ignore, d_renumber_map_labels) =
       cugraph::test::construct_graph<vertex_t, edge_t, weight_t, store_transposed, false>(
         handle, input_usecase, false, renumber);
@@ -99,7 +100,7 @@ class Tests_CountSelfLoopsAndMultiEdges
       hr_timer.start("Count self-loops");
     }
 
-    auto num_self_loops = graph_view.count_self_loops(handle);
+    auto num_self_loops = cugraph::count_self_loops(handle, graph_view);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement
@@ -112,7 +113,7 @@ class Tests_CountSelfLoopsAndMultiEdges
       hr_timer.start("Count multi-edges");
     }
 
-    auto num_multi_edges = graph_view.count_multi_edges(handle);
+    auto num_multi_edges = cugraph::count_multi_edges(handle, graph_view);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement

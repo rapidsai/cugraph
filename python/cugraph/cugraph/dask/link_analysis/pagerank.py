@@ -247,7 +247,7 @@ def pagerank(
     Returns
     -------
     The return value varies based on the value of the fail_on_nonconvergence
-    paramter.  If fail_on_nonconvergence is True:
+    parameter.  If fail_on_nonconvergence is True:
 
     PageRank : dask_cudf.DataFrame
         GPU data frame containing two dask_cudf.Series of size V: the
@@ -280,7 +280,7 @@ def pagerank(
     >>> import cugraph.dask as dcg
     >>> import dask_cudf
     >>> # ... Init a DASK Cluster
-    >>> #    see https://docs.rapids.ai/api/cugraph/stable/dask-cugraph.html
+    >>> #    see https://docs.nvidia.com/cugraph/latest/dask-cugraph.html
     >>> # Download dataset from https://github.com/rapidsai/cugraph/datasets/..
     >>> chunksize = dcg.get_chunksize(datasets_path / "karate.csv")
     >>> ddf = dask_cudf.read_csv(datasets_path / "karate.csv",

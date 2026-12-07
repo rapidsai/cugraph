@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2022 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2022-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 name: Feature Request Form
@@ -63,7 +63,7 @@ body:
     attributes:
       label: Describe any alternatives you have considered
       description: List any other libraries, or approaches you have looked at or tried.
-      placeholder: I have looked at library xyz and qrs, but they do not offer GPU accleration
+      placeholder: I have looked at library xyz and qrs, but they do not offer GPU acceleration
 
   - type: textarea
     id: misc
@@ -75,7 +75,7 @@ body:
     id: terms
     attributes:
       label: Code of Conduct
-      description: By submitting this issue, you agree to follow our [Code of Conduct](https://docs.rapids.ai/resources/conduct/)
+      description: By submitting this issue, you agree to follow our [Code of Conduct](https://docs.nvidia.com/datascience/resources/conduct/)
       options:
         - label: I agree to follow cuGraph's Code of Conduct
           required: true
