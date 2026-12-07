@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2021-2025, NVIDIA CORPORATION.
+# SPDX-FileCopyrightText: Copyright (c) 2021-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 from cugraph.utilities import (
@@ -183,9 +183,7 @@ def sorensen_coefficient(
 
     """
     warnings.warn(
-        "deprecated as of 25.10. Use `sorensen()` instead. "
-        "If calling with a NetworkX Graph object, use networkx with the "
-        "nx-cugraph backend. See: https://rapids.ai/nx-cugraph",
+        "deprecated as of 25.10. Use `sorensen()` instead.",
         DeprecationWarning,
     )
 

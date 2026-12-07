@@ -29,17 +29,17 @@
 #include <random>
 #include <vector>
 
-struct HasEdgeAndComputeMultiplicity_Usecase {
+struct QueryEdgeExistenceAndComputeEdgeMultiplicities_Usecase {
   size_t num_vertex_pairs{};
   bool check_correctness{true};
 };
 
 template <typename input_usecase_t>
-class Tests_HasEdgeAndComputeMultiplicity
+class Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities
   : public ::testing::TestWithParam<
-      std::tuple<HasEdgeAndComputeMultiplicity_Usecase, input_usecase_t>> {
+      std::tuple<QueryEdgeExistenceAndComputeEdgeMultiplicities_Usecase, input_usecase_t>> {
  public:
-  Tests_HasEdgeAndComputeMultiplicity() {}
+  Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities() {}
 
   static void SetUpTestCase() {}
   static void TearDownTestCase() {}
@@ -48,9 +48,9 @@ class Tests_HasEdgeAndComputeMultiplicity
   virtual void TearDown() {}
 
   template <typename vertex_t, typename edge_t, bool store_transposed>
-  void run_current_test(
-    HasEdgeAndComputeMultiplicity_Usecase const& has_edge_and_compute_multiplicity_usecase,
-    input_usecase_t const& input_usecase)
+  void run_current_test(QueryEdgeExistenceAndComputeEdgeMultiplicities_Usecase const&
+                          query_edge_existence_and_compute_edge_multiplicities_usecase,
+                        input_usecase_t const& input_usecase)
   {
     using weight_t = float;
 
@@ -81,7 +81,8 @@ class Tests_HasEdgeAndComputeMultiplicity
 
     raft::random::RngState rng_state(0);
     rmm::device_uvector<vertex_t> edge_srcs(
-      has_edge_and_compute_multiplicity_usecase.num_vertex_pairs, handle.get_stream());
+      query_edge_existence_and_compute_edge_multiplicities_usecase.num_vertex_pairs,
+      handle.get_stream());
     rmm::device_uvector<vertex_t> edge_dsts(edge_srcs.size(), handle.get_stream());
     cugraph::detail::uniform_random_fill(handle.get_stream(),
                                          edge_srcs.data(),
@@ -101,10 +102,11 @@ class Tests_HasEdgeAndComputeMultiplicity
       hr_timer.start("Querying edge existence");
     }
 
-    auto edge_exists =
-      graph_view.has_edge(handle,
-                          raft::device_span<vertex_t const>(edge_srcs.data(), edge_srcs.size()),
-                          raft::device_span<vertex_t const>(edge_dsts.data(), edge_dsts.size()));
+    auto edge_exists = cugraph::query_edge_existence(
+      handle,
+      graph_view,
+      raft::device_span<vertex_t const>(edge_srcs.data(), edge_srcs.size()),
+      raft::device_span<vertex_t const>(edge_dsts.data(), edge_dsts.size()));
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement
@@ -117,8 +119,9 @@ class Tests_HasEdgeAndComputeMultiplicity
       hr_timer.start("Computing multiplicity");
     }
 
-    auto edge_multiplicities = graph_view.compute_multiplicity(
+    auto edge_multiplicities = cugraph::compute_edge_multiplicities(
       handle,
+      graph_view,
       raft::device_span<vertex_t const>(edge_srcs.data(), edge_srcs.size()),
       raft::device_span<vertex_t const>(edge_dsts.data(), edge_dsts.size()));
 
@@ -128,7 +131,7 @@ class Tests_HasEdgeAndComputeMultiplicity
       hr_timer.display_and_clear(std::cout);
     }
 
-    if (has_edge_and_compute_multiplicity_usecase.check_correctness) {
+    if (query_edge_existence_and_compute_edge_multiplicities_usecase.check_correctness) {
       cugraph::graph_t<vertex_t, edge_t, store_transposed, false> unrenumbered_graph(handle);
       if (renumber) {
         std::tie(unrenumbered_graph, std::ignore, std::ignore) =
@@ -178,47 +181,50 @@ class Tests_HasEdgeAndComputeMultiplicity
       ASSERT_TRUE(std::equal(h_reference_edge_exists.begin(),
                              h_reference_edge_exists.end(),
                              h_cugraph_edge_exists.begin()))
-        << "has_edge() return values do not match with the reference values.";
+        << "query_edge_existence() return values do not match with the reference values.";
       ASSERT_TRUE(std::equal(h_reference_edge_multiplicities.begin(),
                              h_reference_edge_multiplicities.end(),
                              h_cugraph_edge_multiplicities.begin()))
-        << "compute_multiplicity() return values do not match with the reference values.";
+        << "compute_edge_multiplicities() return values do not match with the reference values.";
     }
   }
 };
 
-using Tests_HasEdgeAndComputeMultiplicity_File =
-  Tests_HasEdgeAndComputeMultiplicity<cugraph::test::File_Usecase>;
-using Tests_HasEdgeAndComputeMultiplicity_Rmat =
-  Tests_HasEdgeAndComputeMultiplicity<cugraph::test::Rmat_Usecase>;
+using Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities_File =
+  Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities<cugraph::test::File_Usecase>;
+using Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities_Rmat =
+  Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities<cugraph::test::Rmat_Usecase>;
 
-TEST_P(Tests_HasEdgeAndComputeMultiplicity_File, CheckInt32Int32FloatTransposeFalse)
+TEST_P(Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities_File,
+       CheckInt32Int32FloatTransposeFalse)
 {
   auto param = GetParam();
   run_current_test<int32_t, int32_t, false>(std::get<0>(param), std::get<1>(param));
 }
 
-TEST_P(Tests_HasEdgeAndComputeMultiplicity_Rmat, CheckInt32Int32FloatTransposeFalse)
+TEST_P(Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities_Rmat,
+       CheckInt32Int32FloatTransposeFalse)
 {
   auto param = GetParam();
   run_current_test<int32_t, int32_t, false>(
     std::get<0>(param), override_Rmat_Usecase_with_cmd_line_arguments(std::get<1>(param)));
 }
 
-TEST_P(Tests_HasEdgeAndComputeMultiplicity_Rmat, CheckInt64Int64FloatTransposeFalse)
+TEST_P(Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities_Rmat,
+       CheckInt64Int64FloatTransposeFalse)
 {
   auto param = GetParam();
   run_current_test<int64_t, int64_t, false>(
     std::get<0>(param), override_Rmat_Usecase_with_cmd_line_arguments(std::get<1>(param)));
 }
 
-TEST_P(Tests_HasEdgeAndComputeMultiplicity_File, CheckInt32Int32FloatTransposeTrue)
+TEST_P(Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities_File, CheckInt32Int32FloatTransposeTrue)
 {
   auto param = GetParam();
   run_current_test<int32_t, int32_t, true>(std::get<0>(param), std::get<1>(param));
 }
 
-TEST_P(Tests_HasEdgeAndComputeMultiplicity_Rmat, CheckInt32Int32FloatTransposeTrue)
+TEST_P(Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities_Rmat, CheckInt32Int32FloatTransposeTrue)
 {
   auto param = GetParam();
   run_current_test<int32_t, int32_t, true>(
@@ -227,19 +233,19 @@ TEST_P(Tests_HasEdgeAndComputeMultiplicity_Rmat, CheckInt32Int32FloatTransposeTr
 
 INSTANTIATE_TEST_SUITE_P(
   file_test,
-  Tests_HasEdgeAndComputeMultiplicity_File,
+  Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities_File,
   ::testing::Combine(
     // enable correctness checks
-    ::testing::Values(HasEdgeAndComputeMultiplicity_Usecase{1024 * 128}),
+    ::testing::Values(QueryEdgeExistenceAndComputeEdgeMultiplicities_Usecase{1024 * 128}),
     ::testing::Values(cugraph::test::File_Usecase("test/datasets/karate.mtx"),
                       cugraph::test::File_Usecase("test/datasets/webbase-1M.mtx"))));
 
 INSTANTIATE_TEST_SUITE_P(
   rmat_small_test,
-  Tests_HasEdgeAndComputeMultiplicity_Rmat,
+  Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities_Rmat,
   ::testing::Combine(
     // enable correctness checks
-    ::testing::Values(HasEdgeAndComputeMultiplicity_Usecase{1024 * 128}),
+    ::testing::Values(QueryEdgeExistenceAndComputeEdgeMultiplicities_Usecase{1024 * 128}),
     ::testing::Values(cugraph::test::Rmat_Usecase(10, 16, 0.57, 0.19, 0.19, 0, false, false))));
 
 INSTANTIATE_TEST_SUITE_P(
@@ -248,10 +254,11 @@ INSTANTIATE_TEST_SUITE_P(
                           vertex & edge type combination) by command line arguments and do not
                           include more than one Rmat_Usecase that differ only in scale or edge
                           factor (to avoid running same benchmarks more than once) */
-  Tests_HasEdgeAndComputeMultiplicity_Rmat,
+  Tests_QueryEdgeExistenceAndComputeEdgeMultiplicities_Rmat,
   ::testing::Combine(
     // disable correctness checks for large graphs
-    ::testing::Values(HasEdgeAndComputeMultiplicity_Usecase{1024 * 1024 * 128, false}),
+    ::testing::Values(QueryEdgeExistenceAndComputeEdgeMultiplicities_Usecase{1024 * 1024 * 128,
+                                                                             false}),
     ::testing::Values(cugraph::test::Rmat_Usecase(20, 32, 0.57, 0.19, 0.19, 0, false, false))));
 
 CUGRAPH_TEST_PROGRAM_MAIN()
