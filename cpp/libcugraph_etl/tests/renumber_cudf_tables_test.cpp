@@ -83,7 +83,7 @@ std::unique_ptr<cudf::column> make_strings_column(std::vector<std::string> const
   cuda::device_buffer<char> chars_buffer(stream, output_mr, chars.size(), cuda::no_init);
   if (!chars.empty()) {
     RAFT_CUDA_TRY(cudaMemcpyAsync(
-      chars_buffer.data(), chars.data(), chars.size(), cudaMemcpyHostToDevice, stream.get()));
+      chars_buffer.data(), chars.data(), chars.size(), cudaMemcpyDefault, stream.get()));
   }
   // Both copies are asynchronous. The host sources must stay alive until they finish.
   RAFT_CUDA_TRY(cudaStreamSynchronize(stream.get()));
