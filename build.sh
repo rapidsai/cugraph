@@ -47,7 +47,7 @@ HELP="$0 [<target> ...] [<flag> ...]
  where <target> is:
    clean                      - remove all existing build artifacts and configuration (start over)
    uninstall                  - uninstall libcugraph and cugraph from a prior build/install (see also -n)
-   libcugraph                 - build libcugraph.so and SG test binaries
+   libcugraph                 - build the libcugraph libraries and SG test binaries
    libcugraph_etl             - build libcugraph_etl.so and SG test binaries
    pylibcugraph               - build the pylibcugraph Python package
    cugraph                    - build the cugraph Python package
@@ -79,7 +79,8 @@ BUILD_DIRS="${LIBCUGRAPH_BUILD_DIR}
             ${LIBCUGRAPH_ETL_BUILD_DIR}
 "
 
-CUDA_VERSION="${RAPIDS_CUDA_VERSION:-$(nvcc --version | sed -E -n 's/^.*release ([0-9]+\.[0-9]+).*$/\1/p')}"
+RAPIDS_CUDA_VERSION_MAJOR_MINOR="${RAPIDS_CUDA_VERSION%.*}"
+CUDA_VERSION="${RAPIDS_CUDA_VERSION_MAJOR_MINOR:-$(nvcc --version | sed -E -n 's/^.*release ([0-9]+\.[0-9]+).*$/\1/p')}"
 if [[ -z "$CUDA_VERSION" ]]; then
     echo "Could not determine CUDA version. Please set RAPIDS_CUDA_VERSION or make sure your \$PATH contains a valid nvcc."
     exit 1
@@ -183,7 +184,10 @@ SKBUILD_EXTRA_CMAKE_ARGS=${SKBUILD_EXTRA_CMAKE_ARGS// /;}
 if hasArg uninstall; then
     if [[ "$INSTALL_PREFIX" != "" ]]; then
         rm -rf "${INSTALL_PREFIX}/include/cugraph"
-        rm -f "${INSTALL_PREFIX}/lib/libcugraph.so"
+        rm -f "${INSTALL_PREFIX}/lib/libcugraph_core.so"
+        rm -f "${INSTALL_PREFIX}/lib/libcugraph_algorithms.so"
+        rm -f "${INSTALL_PREFIX}/lib/libcugraph_sampling.so"
+        rm -f "${INSTALL_PREFIX}/lib/libcugraph_mtmg.so"
         rm -rf "${INSTALL_PREFIX}/include/cugraph_c"
         rm -f "${INSTALL_PREFIX}/lib/libcugraph_c.so"
         rm -rf "${INSTALL_PREFIX}/include/cugraph_etl"

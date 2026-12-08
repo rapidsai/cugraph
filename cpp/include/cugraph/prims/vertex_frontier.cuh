@@ -26,6 +26,7 @@
 #include <cuda/atomic>
 #include <cuda/functional>
 #include <cuda/iterator>
+#include <cuda/std/algorithm.min.h>
 #include <cuda/std/tuple>
 #include <cuda/stream>
 #include <thrust/binary_search.h>
@@ -813,7 +814,8 @@ class vertex_frontier_t {
         return static_cast<uint8_t>(split_op_result ? *split_op_result : kInvalidBucketIdx);
       });
 
-    // 2. separte the elements to stay in this bucket from the elements to be moved to other buckets
+    // 2. separate the elements to stay in this bucket from the elements to be moved to other
+    // buckets
 
     auto pair_first = thrust::make_zip_iterator(bucket_indices.begin(), this_bucket.begin());
     auto new_this_bucket_size = static_cast<size_t>(cuda::std::distance(
@@ -888,13 +890,11 @@ class vertex_frontier_t {
         next_bucket_size,
         static_cast<size_t>(cuda::std::distance(pair_first + next_bucket_size, pair_last))};
     } else {
-      thrust::stable_sort(  // stable_sort to maintain sorted order within each bucket
+      thrust::stable_sort_by_key(  // stable_sort_by_key to maintain sorted order within each bucket
         handle_ptr_->get_thrust_policy(),
-        pair_first,
-        pair_last,
-        [] __device__(auto lhs, auto rhs) {
-          return cuda::std::get<0>(lhs) < cuda::std::get<0>(rhs);
-        });
+        bucket_idx_first,
+        bucket_idx_last,
+        key_first);
       rmm::device_uvector<uint8_t> d_indices(to_bucket_indices.size(), handle_ptr_->get_stream());
       rmm::device_uvector<size_t> d_counts(d_indices.size(), handle_ptr_->get_stream());
       // FIXME: thrust::lower_bound & thrust::upper_bound will be faster

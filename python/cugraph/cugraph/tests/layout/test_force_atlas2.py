@@ -8,7 +8,6 @@ import random
 import cudf
 import cugraph
 from cugraph.structure import number_map
-from cugraph.internals import GraphBasedDimRedCallback
 import scipy.io
 from cugraph.datasets import (
     karate,
@@ -33,7 +32,7 @@ def renumbered_edgelist(df):
     return new_df
 
 
-# This method converts a dataframe to a sparce matrix that is required by
+# This method converts a dataframe to a sparse matrix that is required by
 # scipy Trustworthiness to verify the layout
 def get_coo_array(edgelist):
     coo = edgelist
@@ -180,30 +179,13 @@ BARNES_HUT_OPTIMIZE = [False, True]
 MOBILITY_FIXED_CNT = [5, 12]
 
 
-class ExampleCallback(GraphBasedDimRedCallback):
-    def __init__(self):
-        super().__init__()
-        self.on_preprocess_end_called_count = 0
-        self.on_epoch_end_called_count = 0
-        self.on_train_end_called_count = 0
-
-    def on_preprocess_end(self, positions):
-        self.on_preprocess_end_called_count += 1
-
-    def on_epoch_end(self, positions):
-        self.on_epoch_end_called_count += 1
-
-    def on_train_end(self, positions):
-        self.on_train_end_called_count += 1
-
-
 @pytest.mark.sg
 @pytest.mark.parametrize("graph_file, score", DATASETS)
 @pytest.mark.parametrize("max_iter", MAX_ITERATIONS)
 @pytest.mark.parametrize("barnes_hut_optimize", BARNES_HUT_OPTIMIZE)
 def test_force_atlas2(graph_file, score, max_iter, barnes_hut_optimize):
     cu_M = graph_file.get_edgelist(download=True)
-    test_callback = ExampleCallback()
+    test_callback = object()
     with pytest.raises(RuntimeError, match="callback argument was removed"):
         cugraph_call(
             cu_M,
@@ -233,7 +215,7 @@ def test_force_atlas2(graph_file, score, max_iter, barnes_hut_optimize):
         dimension. The results of force atlas 2 corresponds to the layout in
         a 2d space. Here we check that nodes belonging to the same community
         or neighbors are close to each other in the final embedding.
-        Thresholds are based on the best score that is achived after 500
+        Thresholds are based on the best score that is achieved after 500
         iterations on a given graph.
     """
     # Uncomment the below if the callback becomes supported again

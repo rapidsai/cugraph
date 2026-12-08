@@ -31,6 +31,7 @@
 #include <rmm/device_uvector.hpp>
 
 #include <cuda/functional>
+#include <cuda/std/algorithm.max.h>
 #include <cuda/std/iterator>
 #include <cuda/std/tuple>
 #include <thrust/binary_search.h>
@@ -71,7 +72,11 @@ edge_t compute_number_of_visited_undirected_edges(
                         [invalid_distance] __device__(auto d) { return d != invalid_distance; }));
     cugraph::edge_src_property_t<vertex_t, bool> edge_src_visited(handle, mg_pruned_graph_view);
     cugraph::update_edge_src_property(
-      handle, mg_pruned_graph_view, visited.begin(), edge_src_visited.mutable_view());
+      handle,
+      mg_pruned_graph_view,
+      cugraph::vertex_property_view_t{visited.begin(),
+                                      mg_pruned_graph_view.local_vertex_partition_range_size()},
+      edge_src_visited.mutable_view());
     visited_undirected_edges =
       cugraph::count_if_e(
         handle,
@@ -396,19 +401,18 @@ bool check_edge_endpoint_distances(
           }),
         edge_mask.mutable_view());
       tmp_mg_subgraph_view.attach_edge_mask(edge_mask.view());
-      auto subgraph_edges =
-        cugraph::decompress_to_edgelist<vertex_t, edge_t, distance_t, edge_type_t, false, true>(
-          handle,
-          tmp_mg_subgraph_view,
-          mg_subgraph_edge_weight_view,
-          std::nullopt,
-          std::nullopt,
-          std::nullopt);
+      auto subgraph_edges = cugraph::decompress_to_edgelist(
+        handle,
+        tmp_mg_subgraph_view,
+        std::vector<cugraph::edge_arithmetic_property_view_t<edge_t>>{
+          *mg_subgraph_edge_weight_view},
+        std::optional<cugraph::vertex_property_view_t<vertex_t, vertex_t const*>>{std::nullopt});
       tmp_mg_subgraph_view.clear_edge_mask();
 
-      auto srcs      = std::move(std::get<0>(subgraph_edges));
-      auto dsts      = std::move(std::get<1>(subgraph_edges));
-      auto weights   = std::move(*(std::get<2>(subgraph_edges)));
+      auto srcs = std::move(std::get<0>(subgraph_edges));
+      auto dsts = std::move(std::get<1>(subgraph_edges));
+      auto weights =
+        std::move(std::get<rmm::device_uvector<distance_t>>(std::get<2>(subgraph_edges)[0]));
       auto src_dists = cugraph::collect_values_for_int_vertices(
         handle,
         srcs.begin(),
@@ -468,7 +472,7 @@ bool check_edge_endpoint_distances(
                                                       : mg_graph_to_isolated_trees_map.begin(),
                                 mg_distances.begin());
     for (vertex_t level = 0; level <= max_distance;
-         ++level) {  // validate in multple rounds to cut peak memory usage (to store
+         ++level) {  // validate in multiple rounds to cut peak memory usage (to store
                      // source|destination vertex properties using 1 bit per vertex)
       rmm::device_uvector<vertex_t> subgraph_level_v_offsets(
         mg_subgraph_view.local_vertex_partition_range_size(),
@@ -635,7 +639,7 @@ bool check_edge_endpoint_distances(
     }
   }
 
-  // thrid, validate the edges in the pruned forest (if reachble_from_2cores is true)
+  // third, validate the edges in the pruned forest (if reachble_from_2cores is true)
 
   if (reachable_from_2cores) {
     rmm::device_uvector<vertex_t> forest_edge_parents(mg_distances.size(), handle.get_stream());
@@ -1007,8 +1011,9 @@ bool check_has_edge_from_parents(
                                false /* store_transposed */,
                                mg_subgraph_view.vertex_partition_range_lasts());
 
-  auto flags = mg_subgraph_view.has_edge(
+  auto flags = cugraph::query_edge_existence(
     handle,
+    mg_subgraph_view,
     raft::device_span<vertex_t const>(query_preds.data(), query_preds.size()),
     raft::device_span<vertex_t const>(query_vertices.data(), query_vertices.size()));
   num_invalids = thrust::count(handle.get_thrust_policy(), flags.begin(), flags.end(), false);
