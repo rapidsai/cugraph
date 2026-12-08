@@ -15,6 +15,7 @@
 #include <raft/util/cuda_rt_essentials.hpp>
 
 #include <cuda/buffer>
+
 #include <cuda_runtime_api.h>
 
 #include <gtest/gtest.h>
