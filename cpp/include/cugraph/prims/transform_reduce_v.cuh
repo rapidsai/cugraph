@@ -9,6 +9,7 @@
 #include <cugraph/prims/property_op_utils.cuh>
 #include <cugraph/prims/reduce_v.cuh>
 #include <cugraph/utilities/error.hpp>
+#include <cugraph/vertex_property.hpp>
 
 #include <raft/core/handle.hpp>
 
@@ -17,6 +18,8 @@
 #include <thrust/iterator/counting_iterator.h>
 #include <thrust/iterator/iterator_traits.h>
 #include <thrust/transform_reduce.h>
+
+#include <type_traits>
 
 namespace CUGRAPH_EXPORT cugraph {
 
@@ -34,6 +37,14 @@ struct transform_reduce_call_v_op_t {
   }
 };
 
+template <typename vertex_t, typename VertexOp, typename T>
+struct transform_reduce_call_v_op_without_input_t {
+  vertex_t local_vertex_partition_range_first;
+  VertexOp v_op;
+
+  __device__ T operator()(vertex_t i) { return v_op(local_vertex_partition_range_first + i); }
+};
+
 }  // namespace detail
 
 /**
@@ -44,7 +55,7 @@ struct transform_reduce_call_v_op_t {
  * @tparam GraphViewType Type of the passed non-owning graph object.
  * @tparam ReduceOp Type of the binary reduction operator.
  * @tparam VertexValueInputWrapper Type of the wrapper for vertex property values.
- * @tparam VertexOp Type of the unary vertex operator.
+ * @tparam VertexOp Type of the binary vertex operator.
  * @tparam T Type of the initial value.
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
@@ -68,13 +79,14 @@ template <typename GraphViewType,
           typename VertexValueInputWrapper,
           typename VertexOp,
           typename T>
-T transform_reduce_v(raft::handle_t const& handle,
-                     GraphViewType const& graph_view,
-                     VertexValueInputWrapper vertex_value_input,
-                     VertexOp v_op,
-                     T init,
-                     ReduceOp reduce_op,
-                     bool do_expensive_check = false)
+requires is_vertex_property_view_v<VertexValueInputWrapper> T
+transform_reduce_v(raft::handle_t const& handle,
+                   GraphViewType const& graph_view,
+                   VertexValueInputWrapper vertex_value_input,
+                   VertexOp v_op,
+                   T init,
+                   ReduceOp reduce_op,
+                   bool do_expensive_check = false)
 {
   using vertex_t = typename GraphViewType::vertex_type;
 
@@ -105,7 +117,7 @@ T transform_reduce_v(raft::handle_t const& handle,
  *
  * @tparam GraphViewType Type of the passed non-owning graph object.
  * @tparam VertexValueInputWrapper Type of the wrapper for vertex property values.
- * @tparam VertexOp Type of the unary vertex operator.
+ * @tparam VertexOp Type of the binary vertex operator.
  * @tparam T Type of the initial value.
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
@@ -119,12 +131,13 @@ T transform_reduce_v(raft::handle_t const& handle,
  * @return T Transformed and reduced input vertex property values.
  */
 template <typename GraphViewType, typename VertexValueInputWrapper, typename VertexOp, typename T>
-T transform_reduce_v(raft::handle_t const& handle,
-                     GraphViewType const& graph_view,
-                     VertexValueInputWrapper vertex_value_input,
-                     VertexOp v_op,
-                     T init,
-                     bool do_expensive_check = false)
+requires is_vertex_property_view_v<VertexValueInputWrapper> T
+transform_reduce_v(raft::handle_t const& handle,
+                   GraphViewType const& graph_view,
+                   VertexValueInputWrapper vertex_value_input,
+                   VertexOp v_op,
+                   T init,
+                   bool do_expensive_check = false)
 {
   if (do_expensive_check) {
     // currently, nothing to do
@@ -141,7 +154,7 @@ T transform_reduce_v(raft::handle_t const& handle,
  *
  * @tparam GraphViewType Type of the passed non-owning graph object.
  * @tparam VertexValueInputWrapper Type of the wrapper for vertex property values.
- * @tparam VertexOp Type of the unary vertex operator.
+ * @tparam VertexOp Type of the binary vertex operator.
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param graph_view Non-owning graph object.
@@ -153,11 +166,12 @@ T transform_reduce_v(raft::handle_t const& handle,
  * @return Transformed and reduced input vertex property values.
  */
 template <typename GraphViewType, typename VertexValueInputWrapper, typename VertexOp>
-auto transform_reduce_v(raft::handle_t const& handle,
-                        GraphViewType const& graph_view,
-                        VertexValueInputWrapper vertex_value_input,
-                        VertexOp v_op,
-                        bool do_expensive_check = false)
+requires is_vertex_property_view_v<VertexValueInputWrapper> auto transform_reduce_v(
+  raft::handle_t const& handle,
+  GraphViewType const& graph_view,
+  VertexValueInputWrapper vertex_value_input,
+  VertexOp v_op,
+  bool do_expensive_check = false)
 {
   using vertex_t             = typename GraphViewType::vertex_type;
   using vertex_value_input_t = typename VertexValueInputWrapper::value_type;
@@ -169,6 +183,116 @@ auto transform_reduce_v(raft::handle_t const& handle,
 
   return transform_reduce_v(
     handle, graph_view, vertex_value_input, v_op, T{}, reduce_op::plus<T>{});
+}
+
+/**
+ * @brief Reduce the transformed vertex IDs.
+ *
+ * This function is inspired by thrust::transform_reduce().
+ *
+ * @tparam GraphViewType Type of the passed non-owning graph object.
+ * @tparam ReduceOp Type of the binary reduction operator.
+ * @tparam VertexOp Type of the unary vertex operator.
+ * @tparam T Type of the initial value.
+ * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Non-owning graph object.
+ * @param v_op Unary operator takes vertex ID and returns a transformed value to be reduced.
+ * @param init Initial value to be reduced with the transform-reduced vertex IDs.
+ * @param reduce_op Binary operator that takes two input arguments and reduce the two values to one.
+ * There are pre-defined reduction operators in include/cugraph/prims/reduce_op.cuh. It is
+ * recommended to use the pre-defined reduction operators whenever possible as the current (and
+ * future) implementations of graph primitives may check whether @p ReduceOp is a known type (or has
+ * known member variables) to take a more optimized code path. See the documentation in the
+ * reduce_op.cuh file for instructions on writing custom reduction operators.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return T Transformed and reduced vertex IDs.
+ */
+template <typename GraphViewType, typename ReduceOp, typename VertexOp, typename T>
+requires(!is_vertex_property_view_v<VertexOp>) T transform_reduce_v(raft::handle_t const& handle,
+                                                                    GraphViewType const& graph_view,
+                                                                    VertexOp v_op,
+                                                                    T init,
+                                                                    ReduceOp reduce_op,
+                                                                    bool do_expensive_check = false)
+{
+  using vertex_t = typename GraphViewType::vertex_type;
+
+  if (do_expensive_check) {
+    // currently, nothing to do
+  }
+
+  return reduce_v(handle,
+                  graph_view,
+                  vertex_property_view_t{
+                    cuda::make_transform_iterator(
+                      thrust::make_counting_iterator(vertex_t{0}),
+                      detail::transform_reduce_call_v_op_without_input_t<vertex_t, VertexOp, T>{
+                        graph_view.local_vertex_partition_range_first(), v_op}),
+                    graph_view.local_vertex_partition_range_size()},
+                  init,
+                  reduce_op);
+}
+
+/**
+ * @brief Reduce the transformed vertex IDs.
+ *
+ * This function is inspired by thrust::transform_reduce().
+ *
+ * @tparam GraphViewType Type of the passed non-owning graph object.
+ * @tparam VertexOp Type of the unary vertex operator.
+ * @tparam T Type of the initial value.
+ * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Non-owning graph object.
+ * @param v_op Unary operator takes vertex ID and returns a transformed value to be reduced.
+ * @param init Initial value to be added to the transform-reduced vertex IDs.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return T Transformed and reduced vertex IDs.
+ */
+template <typename GraphViewType, typename VertexOp, typename T>
+requires(!is_vertex_property_view_v<VertexOp>) T transform_reduce_v(raft::handle_t const& handle,
+                                                                    GraphViewType const& graph_view,
+                                                                    VertexOp v_op,
+                                                                    T init,
+                                                                    bool do_expensive_check = false)
+{
+  if (do_expensive_check) {
+    // currently, nothing to do
+  }
+
+  return transform_reduce_v(handle, graph_view, v_op, init, reduce_op::plus<T>{});
+}
+
+/**
+ * @brief Reduce the transformed vertex IDs.
+ *
+ * This function is inspired by thrust::transform_reduce().
+ *
+ * @tparam GraphViewType Type of the passed non-owning graph object.
+ * @tparam VertexOp Type of the unary vertex operator.
+ * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Non-owning graph object.
+ * @param v_op Unary operator takes vertex ID and returns a transformed value to be reduced.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return Transformed and reduced vertex IDs.
+ */
+template <typename GraphViewType, typename VertexOp>
+requires(!is_vertex_property_view_v<VertexOp>) auto transform_reduce_v(
+  raft::handle_t const& handle,
+  GraphViewType const& graph_view,
+  VertexOp v_op,
+  bool do_expensive_check = false)
+{
+  using vertex_t = typename GraphViewType::vertex_type;
+  using T        = std::invoke_result_t<VertexOp, vertex_t>;
+
+  if (do_expensive_check) {
+    // currently, nothing to do
+  }
+
+  return transform_reduce_v(handle, graph_view, v_op, T{}, reduce_op::plus<T>{});
 }
 
 }  // namespace CUGRAPH_EXPORT cugraph

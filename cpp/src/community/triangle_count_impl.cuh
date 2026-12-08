@@ -58,9 +58,12 @@ struct invalid_or_outside_local_vertex_partition_range_t {
   }
 };
 
-template <typename edge_t>
+template <typename vertex_t, typename edge_t>
 struct is_two_or_greater_t {
-  __device__ bool operator()(edge_t core_number) const { return core_number >= edge_t{2}; }
+  __device__ bool operator()(vertex_t, edge_t core_number) const
+  {
+    return core_number >= edge_t{2};
+  }
 };
 
 template <typename vertex_t, typename edge_t>
@@ -359,7 +362,7 @@ std::variant<vertex_property_t<vertex_t, edge_t>, rmm::device_uvector<edge_t>> t
     transform_v(handle,
                 cur_graph_view,
                 core_numbers.view(),
-                is_two_or_greater_t<edge_t>{},
+                is_two_or_greater_t<vertex_t, edge_t>{},
                 in_two_core_flags.mutable_view());
     update_edge_src_property(
       handle, cur_graph_view, in_two_core_flags.view(), edge_src_in_two_cores.mutable_view());
