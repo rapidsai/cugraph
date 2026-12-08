@@ -148,18 +148,19 @@ class Tests_MGStronglyConnectedComponents
           cugraph::test::to_host(*handle_, d_mg_aggregate_components);
         auto h_sg_components = cugraph::test::to_host(*handle_, d_sg_components);
 
-        std::unordered_map<vertex_t, vertex_t> mg_to_sg_map{};
-        for (size_t i = 0; i < h_sg_components.size(); ++i) {
-          mg_to_sg_map.insert({h_mg_aggregate_components[i], h_sg_components[i]});
-        }
-        std::transform(h_mg_aggregate_components.begin(),
-                       h_mg_aggregate_components.end(),
-                       h_mg_aggregate_components.begin(),
-                       [&mg_to_sg_map](auto mg_c) { return mg_to_sg_map[mg_c]; });
+        ASSERT_EQ(h_mg_aggregate_components.size(), h_sg_components.size());
 
-        ASSERT_TRUE(std::equal(
-          h_sg_components.begin(), h_sg_components.end(), h_mg_aggregate_components.begin()))
-          << "Strongly connected components do not match with the SG values.";
+        std::unordered_map<vertex_t, vertex_t> mg_to_sg_map{};
+        std::unordered_map<vertex_t, vertex_t> sg_to_mg_map{};
+        bool match{true};
+        for (size_t i = 0; match && (i < h_sg_components.size()); ++i) {
+          auto mg_c = h_mg_aggregate_components[i];
+          auto sg_c = h_sg_components[i];
+          match     = (mg_to_sg_map.insert({mg_c, sg_c}).first->second == sg_c) &&
+                  (sg_to_mg_map.insert({sg_c, mg_c}).first->second == mg_c);
+        }
+
+        ASSERT_TRUE(match) << "Strongly connected components do not match with the SG values.";
       }
     }
   }
@@ -206,6 +207,14 @@ INSTANTIATE_TEST_SUITE_P(
                       StronglyConnectedComponents_Usecase{true}),
     ::testing::Values(cugraph::test::File_Usecase("test/datasets/karate-asymmetric.csv"),
                       cugraph::test::File_Usecase("test/datasets/cage6.mtx"))));
+
+INSTANTIATE_TEST_SUITE_P(
+  file_large_test,
+  Tests_MGStronglyConnectedComponents_File,
+  ::testing::Combine(
+    ::testing::Values(StronglyConnectedComponents_Usecase{false},
+                      StronglyConnectedComponents_Usecase{true}),
+    ::testing::Values(cugraph::test::File_Usecase("test/datasets/soc-LiveJournal1.mtx"))));
 
 // Same Rmat params as strongly_connected_components_test.cpp (directed: false, false)
 INSTANTIATE_TEST_SUITE_P(
