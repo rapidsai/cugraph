@@ -10,12 +10,11 @@
 #include <cudf/null_mask.hpp>
 #include <cudf/table/table.hpp>
 #include <cudf/table/table_view.hpp>
+#include <cudf/utilities/memory_resource.hpp>
 #include <raft/core/handle.hpp>
 #include <raft/util/cuda_rt_essentials.hpp>
 
-#include <rmm/device_buffer.hpp>
-#include <rmm/device_uvector.hpp>
-
+#include <cuda/buffer>
 #include <cuda_runtime_api.h>
 
 #include <gtest/gtest.h>
@@ -62,7 +61,9 @@ std::unique_ptr<cudf::column> make_strings_column(std::vector<std::string> const
     offsets.push_back(static_cast<cudf::size_type>(chars.size()));
   }
 
-  rmm::device_uvector<cudf::size_type> offsets_device(offsets.size(), stream);
+  auto output_mr = cudf::get_current_device_resource_ref();
+  cuda::device_buffer<cudf::size_type> offsets_device(
+    stream, output_mr, offsets.size(), cuda::no_init);
   if (!offsets.empty()) {
     RAFT_CUDA_TRY(cudaMemcpyAsync(offsets_device.data(),
                                   offsets.data(),
@@ -74,11 +75,15 @@ std::unique_ptr<cudf::column> make_strings_column(std::vector<std::string> const
   auto offsets_column =
     std::make_unique<cudf::column>(cudf::data_type{cudf::type_id::INT32},
                                    offsets_size,
-                                   offsets_device.release(),
+                                   std::move(offsets_device),
                                    cudf::create_null_mask(0, cudf::mask_state::UNALLOCATED, stream),
                                    0);
 
-  rmm::device_buffer chars_buffer(chars.data(), chars.size(), stream);
+  cuda::device_buffer<char> chars_buffer(stream, output_mr, chars.size(), cuda::no_init);
+  if (!chars.empty()) {
+    RAFT_CUDA_TRY(cudaMemcpyAsync(
+      chars_buffer.data(), chars.data(), chars.size(), cudaMemcpyHostToDevice, stream.get()));
+  }
   // Both copies are asynchronous. The host sources must stay alive until they finish.
   RAFT_CUDA_TRY(cudaStreamSynchronize(stream.get()));
   return cudf::make_strings_column(
