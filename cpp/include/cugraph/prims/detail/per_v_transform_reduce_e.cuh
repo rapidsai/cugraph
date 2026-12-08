@@ -1939,7 +1939,7 @@ void per_v_transform_reduce_e(raft::handle_t const& handle,
       std::conditional_t<try_bitmap,
                          std::optional<std::vector<rmm::device_uvector<uint32_t>>>,
                          std::byte /* dummy */>
-        edge_partition_bitmap_buffers{std::nullopt};
+        edge_partition_bitmap_buffers{};
       if constexpr (try_bitmap) {
         if (v_list_bitmap) {
           edge_partition_bitmap_buffers = std::vector<rmm::device_uvector<uint32_t>>{};
