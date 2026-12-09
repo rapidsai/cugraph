@@ -4,7 +4,7 @@
 """cugraph_python: nanobind prototype for cuGraph's Python construction, BFS, PageRank, and sampling.
 
 Status: prototype. Builds against this checkout's libcugraph and passes the GPU tests in
-cugraph_python/tests/.
+tests/.
 
 Construction
     context = cg.Context()

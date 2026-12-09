@@ -81,7 +81,7 @@ requirements:
   host:
     - cuda-version =${{ cuda_version }}
     - libcugraph =${{ version }}
-    - nanobind >=3.1.0
+    - nanobind >=3.1.0,<3.2.0a0
     - pip
     - python =${{ py_abi_min }}
     - python-abi3 ${{ py_abi_min }}.*

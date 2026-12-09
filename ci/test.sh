@@ -80,8 +80,8 @@ fi
 
 if hasArg "--run-python-tests"; then
     echo "Python pytest for cugraph_python..."
-    cd "${CUGRAPH_ROOT}"/python/cugraph_python/cugraph_python
-    pytest -sv --cache-clear --junitxml="${CUGRAPH_ROOT}"/junit-cugraph-python-pytests.xml --cov-config=../../.coveragerc --cov=cugraph_python --cov-report=xml:"{WORKSPACE}"/python/cugraph_python/cugraph_python-coverage.xml --cov-report term --benchmark-disable
+    cd "${CUGRAPH_ROOT}"/python/cugraph_python
+    pytest -sv --cache-clear --junitxml="${CUGRAPH_ROOT}"/junit-cugraph-python-pytests.xml --cov-config=../.coveragerc --cov=cugraph_python --cov-report=xml:"{WORKSPACE}"/python/cugraph_python/cugraph_python-coverage.xml --cov-report term --benchmark-disable
     echo "Ran Python pytest for cugraph_python : return code was: $?, test script exit code is now: $EXITCODE"
 
     echo "Python pytest for pylibcugraph..."

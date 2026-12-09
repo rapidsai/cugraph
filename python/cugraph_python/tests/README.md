@@ -11,7 +11,7 @@ keeps them apart.
   C++ tests already cover the kernels, so these tests are few and hand-checkable.
 
 Run it with `./ci/run_cugraph_python_pytests.sh -q` or
-`python -m pytest python/cugraph_python/cugraph_python/tests -q`. The tests import the installed
+`python -m pytest python/cugraph_python/tests -q`. The tests import the installed
 package, so reinstall after changing Python sources.
 
 ## Layout

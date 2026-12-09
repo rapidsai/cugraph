@@ -541,7 +541,7 @@ dependencies:
     common:
       - output_types: [conda, pyproject, requirements, constraints]
         packages:
-          - nanobind>=3.1.0
+          - nanobind>=3.1.0,<3.2.0a0
   python_run_cugraph:
     common:
       - output_types: [conda, pyproject, requirements, constraints]
