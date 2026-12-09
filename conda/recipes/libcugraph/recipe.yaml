@@ -103,10 +103,10 @@ outputs:
       prefix_detection:
         ignore:
           # See https://github.com/rapidsai/build-planning/issues/160
-          - lib/libcugraph.so
+          - lib/libcugraph_core.so
+          - lib/libcugraph_algorithms.so
+          - lib/libcugraph_sampling.so
           - lib/libcugraph_c.so
-          - lib/libcugraph_common.so
-          - lib/libcugraph_mg.so
           - lib/libcugraph_mtmg.so
       string: cuda${{ cuda_major }}_${{ datetime_string }}_${{ head_rev }}
     requirements:

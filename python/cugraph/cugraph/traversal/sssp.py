@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2019-2025, NVIDIA CORPORATION.
+# SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 import numpy as np
@@ -275,9 +275,7 @@ def shortest_path(
     for details.
     """
     warnings.warn(
-        "deprecated as of 25.10. Use `sssp()` instead. "
-        "If calling with a NetworkX Graph object, use networkx with the "
-        "nx-cugraph backend. See: https://rapids.ai/nx-cugraph",
+        "deprecated as of 25.10. Use `sssp()` instead.",
         DeprecationWarning,
     )
 

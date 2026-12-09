@@ -86,7 +86,7 @@ vertex_property_t<vertex_t, edge_t> core_number(
 
   std::optional<cugraph::edge_property_t<edge_t, bool>> self_loop_edge_mask{std::nullopt};
   auto cur_graph_view = graph_view;
-  if (cur_graph_view.count_self_loops(handle) > edge_t{0}) {
+  if (count_self_loops(handle, cur_graph_view) > edge_t{0}) {
     self_loop_edge_mask = make_initialized_edge_property(handle, cur_graph_view, false);
     transform_e(handle,
                 cur_graph_view,

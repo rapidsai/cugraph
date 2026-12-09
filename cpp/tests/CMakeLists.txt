@@ -133,10 +133,9 @@ if(BUILD_CUGRAPH_MG_TESTS)
 
     target_link_libraries(cugraphmgtestutil
         PUBLIC
-            cugraph::cugraph_mg
+            cugraph::cugraph
         PRIVATE
             cuco::cuco
-            cugraph::cugraph
             NCCL::NCCL
             MPI::MPI_CXX
             GTest::gtest
@@ -411,8 +410,8 @@ ConfigureTest(COUNT_SELF_LOOPS_AND_MULTI_EDGES_TEST
 
 ###################################################################################################
 # - Query edge existence and multiplicity tests ---------------------------------------------------
-ConfigureTest(HAS_EDGE_AND_COMPUTE_MULTIPLICITY_TEST
-              "structure/has_edge_and_compute_multiplicity_test.cpp")
+ConfigureTest(QUERY_EDGE_EXISTENCE_AND_COMPUTE_EDGE_MULTIPLICITIES_TEST
+              "structure/query_edge_existence_and_compute_edge_multiplicities_test.cpp")
 
 ###################################################################################################
 # - Coarsening tests ------------------------------------------------------------------------------
@@ -628,14 +627,18 @@ if(BUILD_CUGRAPH_MG_TESTS)
     ConfigureTestMG(MG_TRANSPOSE_STORAGE_TEST structure/mg_transpose_storage_test.cpp)
 
     ###############################################################################################
+    # - MG Degree tests ---------------------------------------------------------------------------
+    ConfigureTestMG(MG_DEGREE_TEST structure/mg_degree_test.cpp)
+
+    ###############################################################################################
     # - MG Count self-loops and multi-edges tests -------------------------------------------------
     ConfigureTestMG(MG_COUNT_SELF_LOOPS_AND_MULTI_EDGES_TEST
           "structure/mg_count_self_loops_and_multi_edges_test.cpp")
 
     ###############################################################################################
     # - MG Query edge existence and multiplicity tests --------------------------------------------
-    ConfigureTestMG(MG_HAS_EDGE_AND_COMPUTE_MULTIPLICITY_TEST
-          "structure/mg_has_edge_and_compute_multiplicity_test.cpp")
+    ConfigureTestMG(MG_QUERY_EDGE_EXISTENCE_AND_COMPUTE_EDGE_MULTIPLICITIES_TEST
+          "structure/mg_query_edge_existence_and_compute_edge_multiplicities_test.cpp")
 
     ###############################################################################################
     # - MG PAGERANK tests -------------------------------------------------------------------------

@@ -51,7 +51,7 @@ vertex_property_t<vertex_t, vertex_t> topological_sort_level(
                   "Invalid input argument: topological sort requires graph to be directed");
 
   if (do_expensive_check) {
-    auto num_self_loops = graph_view.count_self_loops(handle);
+    auto num_self_loops = count_self_loops(handle, graph_view);
     CUGRAPH_EXPECTS(num_self_loops == 0,
                     "Invalid input argument: topological sort requires graph without self loops");
 

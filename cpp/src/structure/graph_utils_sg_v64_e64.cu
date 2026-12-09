@@ -34,6 +34,86 @@ template CUGRAPH_EXPORT vertex_property_t<int64_t, int64_t> compute_out_degrees(
   graph_view_t<int64_t, int64_t, false, false> const& graph_view,
   bool do_expensive_check);
 
+// compute_max_in_degree
+
+template CUGRAPH_EXPORT int64_t
+compute_max_in_degree(raft::handle_t const& handle,
+                      graph_view_t<int64_t, int64_t, true, false> const& graph_view,
+                      bool do_expensive_check);
+
+template CUGRAPH_EXPORT int64_t
+compute_max_in_degree(raft::handle_t const& handle,
+                      graph_view_t<int64_t, int64_t, false, false> const& graph_view,
+                      bool do_expensive_check);
+
+// compute_max_out_degree
+
+template CUGRAPH_EXPORT int64_t
+compute_max_out_degree(raft::handle_t const& handle,
+                       graph_view_t<int64_t, int64_t, true, false> const& graph_view,
+                       bool do_expensive_check);
+
+template CUGRAPH_EXPORT int64_t
+compute_max_out_degree(raft::handle_t const& handle,
+                       graph_view_t<int64_t, int64_t, false, false> const& graph_view,
+                       bool do_expensive_check);
+
+// count_self_loops
+
+template CUGRAPH_EXPORT int64_t
+count_self_loops(raft::handle_t const& handle,
+                 graph_view_t<int64_t, int64_t, true, false> const& graph_view,
+                 bool do_expensive_check);
+
+template CUGRAPH_EXPORT int64_t
+count_self_loops(raft::handle_t const& handle,
+                 graph_view_t<int64_t, int64_t, false, false> const& graph_view,
+                 bool do_expensive_check);
+
+// count_multi_edges
+
+template CUGRAPH_EXPORT int64_t
+count_multi_edges(raft::handle_t const& handle,
+                  graph_view_t<int64_t, int64_t, true, false> const& graph_view,
+                  bool do_expensive_check);
+
+template CUGRAPH_EXPORT int64_t
+count_multi_edges(raft::handle_t const& handle,
+                  graph_view_t<int64_t, int64_t, false, false> const& graph_view,
+                  bool do_expensive_check);
+
+// query_edge_existence
+
+template CUGRAPH_EXPORT rmm::device_uvector<bool> query_edge_existence(
+  raft::handle_t const& handle,
+  graph_view_t<int64_t, int64_t, true, false> const& graph_view,
+  raft::device_span<int64_t const> edge_srcs,
+  raft::device_span<int64_t const> edge_dsts,
+  bool do_expensive_check);
+
+template CUGRAPH_EXPORT rmm::device_uvector<bool> query_edge_existence(
+  raft::handle_t const& handle,
+  graph_view_t<int64_t, int64_t, false, false> const& graph_view,
+  raft::device_span<int64_t const> edge_srcs,
+  raft::device_span<int64_t const> edge_dsts,
+  bool do_expensive_check);
+
+// compute_edge_multiplicities
+
+template CUGRAPH_EXPORT rmm::device_uvector<int64_t> compute_edge_multiplicities(
+  raft::handle_t const& handle,
+  graph_view_t<int64_t, int64_t, true, false> const& graph_view,
+  raft::device_span<int64_t const> edge_srcs,
+  raft::device_span<int64_t const> edge_dsts,
+  bool do_expensive_check);
+
+template CUGRAPH_EXPORT rmm::device_uvector<int64_t> compute_edge_multiplicities(
+  raft::handle_t const& handle,
+  graph_view_t<int64_t, int64_t, false, false> const& graph_view,
+  raft::device_span<int64_t const> edge_srcs,
+  raft::device_span<int64_t const> edge_dsts,
+  bool do_expensive_check);
+
 // compute_in_weight_sums
 
 template CUGRAPH_EXPORT rmm::device_uvector<float>

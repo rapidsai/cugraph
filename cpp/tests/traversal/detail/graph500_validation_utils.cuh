@@ -31,6 +31,7 @@
 #include <rmm/device_uvector.hpp>
 
 #include <cuda/functional>
+#include <cuda/std/algorithm.max.h>
 #include <cuda/std/iterator>
 #include <cuda/std/tuple>
 #include <thrust/binary_search.h>
@@ -1010,8 +1011,9 @@ bool check_has_edge_from_parents(
                                false /* store_transposed */,
                                mg_subgraph_view.vertex_partition_range_lasts());
 
-  auto flags = mg_subgraph_view.has_edge(
+  auto flags = cugraph::query_edge_existence(
     handle,
+    mg_subgraph_view,
     raft::device_span<vertex_t const>(query_preds.data(), query_preds.size()),
     raft::device_span<vertex_t const>(query_vertices.data(), query_vertices.size()));
   num_invalids = thrust::count(handle.get_thrust_policy(), flags.begin(), flags.end(), false);
