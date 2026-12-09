@@ -30,7 +30,7 @@ outputs:
           export CXXFLAGS=$(echo $CXXFLAGS | sed -E 's@\-fdebug\-prefix\-map[^ ]*@@g')
           set +x
 
-          ./build.sh libcugraph libcugraph_etl cpp-mgtests cpp-mtmgtests -n -v --allgpuarch
+          ./build.sh libcugraph libcugraph_etl cpp-mgtests -n -v --allgpuarch
         secrets:
           - AWS_ACCESS_KEY_ID
           - AWS_SECRET_ACCESS_KEY
@@ -78,7 +78,6 @@ outputs:
         - libcuvs =${{ minor_version }}
         - libraft =${{ minor_version }}
         - librmm =${{ minor_version }}
-        - libucxx ${{ libucxx_version }}
         - nccl ${{ nccl_version }}
         - openmpi <5.0.3 # Required for building cpp-mgtests (multi-GPU tests)
         - rapids-build-backend >=0.4.0,<0.5.0
@@ -107,7 +106,6 @@ outputs:
           - lib/libcugraph_algorithms.so
           - lib/libcugraph_sampling.so
           - lib/libcugraph_c.so
-          - lib/libcugraph_mtmg.so
       string: cuda${{ cuda_major }}_${{ datetime_string }}_${{ head_rev }}
     requirements:
       build:
@@ -147,7 +145,6 @@ outputs:
           - libcusolver
           - libcusparse
           - librmm
-          - libucxx
           - nccl
           - openmpi
     about:
@@ -197,7 +194,6 @@ outputs:
           - libcusolver
           - libcusparse
           - librmm
-          - libucxx
           - nccl
           - openmpi
     about:
@@ -251,7 +247,6 @@ outputs:
           - libcusolver
           - libcusparse
           - librmm
-          - libucxx
           - nccl
           - openmpi
     about:
