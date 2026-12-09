@@ -1,11 +1,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2022-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
+exclude: |
+  (?x)^(
+    skills/.*/skill\.oms\.sig|
+    skills/.*/skill-card\.md|
+    skills/.*/BENCHMARK\.md|
+    thirdparty/.*
+  )$
 
-## https://pre-commit.com/
-#
-# Before first use: `pre-commit install`
-# To run: `pre-commit run --all-files`
-exclude: '^thirdparty'
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -21,6 +23,16 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
+  - repo: https://github.com/codespell-project/codespell
+    rev: v2.4.1
+    hooks:
+      - id: codespell
+        args: ["--toml", "pyproject.toml"]
+        exclude: |
+          (?x)^(
+            CHANGELOG[.]md|
+            cpp/tests/utilities/cxxopts[.]hpp
+          )$
   - repo: https://github.com/asottile/yesqa
     rev: v1.5.0
     hooks:
@@ -58,10 +70,11 @@ repos:
             [.]flake8$
         exclude: |
           (?x)^(
-            python/cugraph/cugraph/tests/structure/test_hypergraph[.]py$|
-            python/cugraph/cugraph/structure/hypergraph[.]py$|
-            cpp/src/generators/scramble[.]cuh$|
-            cpp/tests/utilities/cxxopts[.]hpp$
+           cpp/src/components/strongly_connected_components_impl[.]cuh$|
+           cpp/src/generators/scramble[.]cuh$|
+           cpp/tests/utilities/cxxopts[.]hpp$|
+           python/cugraph/cugraph/structure/hypergraph[.]py$|
+           python/cugraph/cugraph/tests/structure/test_hypergraph[.]py$
           )
       - id: verify-copyright
         name: verify-copyright-pygraphistry
@@ -78,6 +91,10 @@ repos:
           (?x)^(
             cpp/src/generators/scramble[.]cuh$
           )
+      - id: verify-copyright
+        name: verify-copyright-ecl
+        args: [--fix, --spdx, "--spdx-license-identifier=Apache-2.0 AND BSD-3-Clause"]
+        files: ^cpp/src/components/strongly_connected_components_impl[.]cuh$
       - id: verify-copyright
         name: verify-copyright-cxxopts
         args: [--fix, --spdx, "--spdx-license-identifier=Apache-2.0 AND MIT"]
@@ -113,7 +130,7 @@ repos:
       - id: sphinx-lint
         args: ["--enable=all", "--disable=line-too-long"]
   - repo: https://github.com/rapidsai/dependency-file-generator
-    rev: v1.21.0
+    rev: v1.22.0
     hooks:
       - id: rapids-dependency-file-generator
         args: ["--clean", "--warn-all", "--strict"]

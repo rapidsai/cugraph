@@ -10,12 +10,15 @@
 #include <cudf/null_mask.hpp>
 #include <cudf/strings/strings_column_view.hpp>
 #include <cudf/table/table_view.hpp>
+#include <cudf/utilities/memory_resource.hpp>
 #include <cudf/utilities/type_dispatcher.hpp>
 
 #include <rmm/exec_policy.hpp>
 #include <rmm/mr/pinned_host_memory_resource.hpp>
 
 #include <cub/device/device_radix_sort.cuh>
+#include <cub/device/device_scan.cuh>
+#include <cuda/buffer>
 #include <cuda/std/utility>
 #include <thrust/sort.h>
 
@@ -849,7 +852,7 @@ struct renumber_functor {
 
     // can release original histogram memory here
 
-    // FIXME: cub doesnt have custom comparator sort
+    // FIXME: cub doesn't have custom comparator sort
     // new cub release will have sort with custom comparator
     thrust::sort_by_key(rmm::exec_policy(exec_strm),
                         sort_key.begin(),
@@ -888,8 +891,11 @@ struct renumber_functor {
                                                           key_value_count);
 
     // prefix sum to extract column offsets
-    rmm::device_uvector<str_offset_type> out_col1_offsets(key_value_count + 1, exec_strm);
-    rmm::device_uvector<str_offset_type> out_col2_offsets(key_value_count + 1, exec_strm);
+    auto output_mr = cudf::get_current_device_resource_ref();
+    cuda::device_buffer<str_offset_type> out_col1_offsets(
+      exec_strm, output_mr, key_value_count + 1, cuda::no_init);
+    cuda::device_buffer<str_offset_type> out_col2_offsets(
+      exec_strm, output_mr, key_value_count + 1, cuda::no_init);
 
     size_t tmp_storage_bytes = 0;
     cub::DeviceScan::ExclusiveSum(nullptr,
@@ -914,7 +920,7 @@ struct renumber_functor {
 
     // reduce to get size of column allocations
     // just reusing exscan output instead of using cub::Reduce::Sum() again
-    // also sets last value of offset buffer that exscan didnt set
+    // also sets last value of offset buffer that exscan didn't set
     offset_buffer_size_comp<<<1, 32, 0, exec_strm>>>(out_col1_length.data(),
                                                      out_col2_length.data(),
                                                      out_col1_offsets.data(),
@@ -924,8 +930,10 @@ struct renumber_functor {
 
     RAFT_CUDA_TRY(cudaStreamSynchronize(exec_strm));
     // allocate output columns buffers
-    rmm::device_buffer unrenumber_col1_chars(hist_insert_counter[0], exec_strm);
-    rmm::device_buffer unrenumber_col2_chars(hist_insert_counter[1], exec_strm);
+    cuda::device_buffer<char> unrenumber_col1_chars(
+      exec_strm, output_mr, hist_insert_counter[0], cuda::no_init);
+    cuda::device_buffer<char> unrenumber_col2_chars(
+      exec_strm, output_mr, hist_insert_counter[1], cuda::no_init);
 
     // select string kernel
     cudaOccupancyMaxActiveBlocksPerMultiprocessor(
@@ -953,46 +961,30 @@ struct renumber_functor {
     auto offset_col_1 =
       std::make_unique<cudf::column>(cudf::data_type(cudf::type_id::INT32),
                                      key_value_count + 1,
-                                     std::move(out_col1_offsets.release()),
+                                     std::move(out_col1_offsets),
                                      cudf::create_null_mask(0, cudf::mask_state::UNALLOCATED),
                                      0);
-
-    auto str_col_1 =
-      std::make_unique<cudf::column>(cudf::data_type(cudf::type_id::INT8),
-                                     hist_insert_counter[0],
-                                     std::move(unrenumber_col1_chars),
-                                     cudf::create_null_mask(0, cudf::mask_state::UNALLOCATED),
-                                     0);
-    auto str_col_1_contents = str_col_1->release();
 
     renumber_table_vectors.push_back(
       cudf::make_strings_column(size_type(key_value_count),
                                 std::move(offset_col_1),
-                                std::move(*str_col_1_contents.data),
+                                std::move(unrenumber_col1_chars),
                                 0,
-                                std::move(*str_col_1_contents.null_mask)));
+                                cudf::create_null_mask(0, cudf::mask_state::UNALLOCATED)));
 
     auto offset_col_2 =
       std::make_unique<cudf::column>(cudf::data_type(cudf::type_id::INT32),
                                      key_value_count + 1,
-                                     std::move(out_col2_offsets.release()),
+                                     std::move(out_col2_offsets),
                                      cudf::create_null_mask(0, cudf::mask_state::UNALLOCATED),
                                      0);
-
-    auto str_col_2 =
-      std::make_unique<cudf::column>(cudf::data_type(cudf::type_id::INT8),
-                                     hist_insert_counter[1],
-                                     std::move(unrenumber_col2_chars),
-                                     cudf::create_null_mask(0, cudf::mask_state::UNALLOCATED),
-                                     0);
-    auto str_col_2_contents = str_col_2->release();
 
     renumber_table_vectors.push_back(
       cudf::make_strings_column(size_type(key_value_count),
                                 std::move(offset_col_2),
-                                std::move(*str_col_2_contents.data),
+                                std::move(unrenumber_col2_chars),
                                 0,
-                                std::move(*str_col_2_contents.null_mask)));
+                                cudf::create_null_mask(0, cudf::mask_state::UNALLOCATED)));
 
     // make table from string columns - did at the end
 
@@ -1008,8 +1000,8 @@ struct renumber_functor {
       sort_value.data(), sort_key.data(), *cuda_map_obj_mapping, key_value_count);
     RAFT_CUDA_TRY(cudaStreamSynchronize(exec_strm));
 
-    rmm::device_buffer src_buffer(sizeof(Dtype) * num_rows, exec_strm);
-    rmm::device_buffer dst_buffer(sizeof(Dtype) * num_rows, exec_strm);
+    cuda::device_buffer<Dtype> src_buffer(exec_strm, output_mr, num_rows, cuda::no_init);
+    cuda::device_buffer<Dtype> dst_buffer(exec_strm, output_mr, num_rows, cuda::no_init);
 
     // iterate input, check hash-map, match string, set vertex idx in buffer
     grid.x    = (num_rows - 1) / block.x + 1;
