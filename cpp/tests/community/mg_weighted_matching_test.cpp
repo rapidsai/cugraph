@@ -69,8 +69,13 @@ class Tests_MGWeightedMatching
       cugraph::test::construct_graph<vertex_t, edge_t, weight_t, false, multi_gpu>(
         *handle_, input_usecase, test_weighted, renumber, drop_self_loops, drop_multi_edges);
 
-    std::tie(mg_graph, mg_edge_weights, mg_renumber_map) = cugraph::symmetrize_graph(
-      *handle_, std::move(mg_graph), std::move(mg_edge_weights), std::move(mg_renumber_map), false);
+    std::tie(mg_graph, mg_edge_weights, mg_renumber_map) =
+      cugraph::symmetrize_graph(*handle_,
+                                std::move(mg_graph),
+                                std::move(mg_edge_weights),
+                                std::move(mg_renumber_map),
+                                renumber,
+                                false);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());

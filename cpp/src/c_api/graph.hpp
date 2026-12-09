@@ -120,7 +120,8 @@ cugraph_error_code_t transpose_storage(raft::handle_t const& handle,
         std::move(*p_graph),
         std::move(optional_edge_weights),
         std::make_optional(cugraph::vertex_property_t<vertex_t, vertex_t>(
-          std::move(*number_map), p_graph->view().local_vertex_partition_range_size())));
+          std::move(*number_map), p_graph->view().local_vertex_partition_range_size())),
+        true);
 
     *number_map = new_number_map->release_buffer();
 
