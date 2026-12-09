@@ -68,8 +68,13 @@ class Tests_SGLookupEdgeSrcDst
       cugraph::test::construct_graph<vertex_t, edge_t, weight_t, false, multi_gpu>(
         handle, input_usecase, test_weighted, renumber, drop_self_loops, drop_multi_edges);
 
-    std::tie(sg_graph, sg_edge_weights, sg_renumber_map) = cugraph::symmetrize_graph(
-      handle, std::move(sg_graph), std::move(sg_edge_weights), std::move(sg_renumber_map), false);
+    std::tie(sg_graph, sg_edge_weights, sg_renumber_map) =
+      cugraph::symmetrize_graph(handle,
+                                std::move(sg_graph),
+                                std::move(sg_edge_weights),
+                                std::move(sg_renumber_map),
+                                renumber,
+                                false);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());
