@@ -57,7 +57,7 @@ rapids-logger "pytest cugraph_python"
   --junitxml="${RAPIDS_TESTS_DIR}/junit-cugraph-python.xml" \
   --numprocesses=8 \
   --dist=worksteal \
-  --cov-config=../../.coveragerc \
+  --cov-config=../.coveragerc \
   --cov=cugraph_python \
   --cov-report=xml:"${RAPIDS_COVERAGE_DIR}/cugraph_python-coverage.xml" \
   --cov-report=term
