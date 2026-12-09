@@ -123,7 +123,6 @@ DEPENDENCIES=(
   rapids-dask-dependency
 )
 UCXX_DEPENDENCIES=(
-  libucxx
   ucxx
 )
 for FILE in dependencies.yaml conda/environments/*.yaml; do
@@ -145,7 +144,6 @@ done
 
 # ucxx version
 for FILE in conda/recipes/*/conda_build_config.yaml; do
-  sed_runner "/^libucxx_version:\$/ {n;s|.*|  - \"${NEXT_UCXX_SHORT_TAG_PEP440}.*\"|;}" "${FILE}"
   sed_runner "/^ucxx_version:\$/ {n;s|.*|  - \"${NEXT_UCXX_SHORT_TAG_PEP440}.*\"|;}" "${FILE}"
 done
 

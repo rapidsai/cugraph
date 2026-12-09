@@ -29,7 +29,6 @@ VALIDARGS="
    cugraph_python
    cugraph
    cpp-mgtests
-   cpp-mtmgtests
    docs
    all
    -v
@@ -54,7 +53,6 @@ HELP="$0 [<target> ...] [<flag> ...]
    cugraph_python             - build the cugraph_python Python package
    cugraph                    - build the cugraph Python package
    cpp-mgtests                - build libcugraph and libcugraph_etl MG tests. Builds MPI communicator, adding MPI as a dependency.
-   cpp-mtmgtests              - build libcugraph MTMG tests. Adds UCX as a dependency (temporary).
    docs                       - build the docs packages
    all                        - build everything
  and <flag> is:
@@ -95,7 +93,6 @@ BUILD_TYPE=Release
 INSTALL_TARGET=(--target install)
 BUILD_CPP_TESTS=ON
 BUILD_CPP_MG_TESTS=OFF
-BUILD_CPP_MTMG_TESTS=OFF
 BUILD_ALL_GPU_ARCH=0
 CMAKE_GENERATOR_OPTION=(-G Ninja)
 PYTHON_ARGS_FOR_INSTALL=(
@@ -164,9 +161,6 @@ fi
 if hasArg --skip_cpp_tests; then
     BUILD_CPP_TESTS=OFF
 fi
-if hasArg cpp-mtmgtests; then
-    BUILD_CPP_MTMG_TESTS=ON
-fi
 if hasArg cpp-mgtests || hasArg all; then
     BUILD_CPP_MG_TESTS=ON
 fi
@@ -189,7 +183,6 @@ if hasArg uninstall; then
         rm -f "${INSTALL_PREFIX}/lib/libcugraph_core.so"
         rm -f "${INSTALL_PREFIX}/lib/libcugraph_algorithms.so"
         rm -f "${INSTALL_PREFIX}/lib/libcugraph_sampling.so"
-        rm -f "${INSTALL_PREFIX}/lib/libcugraph_mtmg.so"
         rm -rf "${INSTALL_PREFIX}/include/cugraph_c"
         rm -f "${INSTALL_PREFIX}/lib/libcugraph_c.so"
         rm -rf "${INSTALL_PREFIX}/include/cugraph_etl"
@@ -255,7 +248,6 @@ if buildDefault || hasArg libcugraph || hasArg all; then
               -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
               -DBUILD_TESTS=${BUILD_CPP_TESTS} \
               -DBUILD_CUGRAPH_MG_TESTS=${BUILD_CPP_MG_TESTS} \
-              -DBUILD_CUGRAPH_MTMG_TESTS=${BUILD_CPP_MTMG_TESTS} \
               "${CMAKE_GENERATOR_OPTION[@]}" \
               "${CMAKE_VERBOSE_OPTION[@]}" \
               ${EXTRA_CMAKE_ARGS}
@@ -287,7 +279,6 @@ if buildDefault || hasArg libcugraph_etl || hasArg all; then
               -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
               -DBUILD_TESTS=${BUILD_CPP_TESTS} \
               -DBUILD_CUGRAPH_MG_TESTS=${BUILD_CPP_MG_TESTS} \
-              -DBUILD_CUGRAPH_MTMG_TESTS=${BUILD_CPP_MTMG_TESTS} \
               -DCMAKE_PREFIX_PATH="${LIBCUGRAPH_BUILD_DIR}" \
               "${CMAKE_GENERATOR_OPTION[@]}" \
               "${CMAKE_VERBOSE_OPTION[@]}" \
