@@ -58,7 +58,7 @@ else()
   )
 endif()
 
-foreach(cugraph_lib IN ITEMS cugraph_core cugraph_algorithms cugraph_sampling cugraph_mtmg cugraph_c)
+foreach(cugraph_lib IN ITEMS cugraph_core cugraph_algorithms cugraph_sampling cugraph_c)
   set_property(
     TARGET ${cugraph_lib}
     PROPERTY INSTALL_RPATH ${rpaths}

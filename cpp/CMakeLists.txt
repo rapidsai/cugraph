@@ -140,16 +140,6 @@ endif()
 # Always include cuVS for spectral clustering enhancements
 include(cmake/thirdparty/get_cuvs.cmake)
 
-if (BUILD_CUGRAPH_MTMG_TESTS)
-    if(NOT TARGET ucx::ucp)
-        find_package(ucx REQUIRED)
-    endif()
-
-    if(NOT TARGET ucxx::ucxx)
-        find_package(ucxx REQUIRED)
-    endif()
-endif()
-
 if(BUILD_TESTS)
   include(${rapids-cmake-dir}/cpm/gtest.cmake)
   rapids_cpm_gtest(BUILD_STATIC)
@@ -481,21 +471,9 @@ set(CUGRAPH_SAMPLING_SOURCES
     src/sampling/negative_sampling_mg_v64_e64.cu
 )
 
-set(CUGRAPH_MTMG_SOURCES
-    src/mtmg/vertex_result_sg_v32_e32.cu
-    src/mtmg/vertex_result_sg_v64_e64.cu
-    src/mtmg/vertex_pairs_result_sg_v32_e32.cu
-    src/mtmg/vertex_pairs_result_sg_v64_e64.cu
-    src/mtmg/vertex_result_mg_v32_e32.cu
-    src/mtmg/vertex_result_mg_v64_e64.cu
-    src/mtmg/vertex_pairs_result_mg_v32_e32.cu
-    src/mtmg/vertex_pairs_result_mg_v64_e64.cu
-)
-
 # libcugraph_core: graph objects, graph views, structure functions and shared utilities (SG and MG)
 # libcugraph_algorithms: graph algorithms (SG and MG), depends on libcugraph_core
 # libcugraph_sampling: sampling algorithms (SG and MG), depends on libcugraph_core
-# libcugraph_mtmg: multi-threaded multi-GPU support, depends on libcugraph_core
 add_library(cugraph_core ${CUGRAPH_CORE_SOURCES})
 add_library(cugraph::cugraph_core ALIAS cugraph_core)
 
@@ -504,9 +482,6 @@ add_library(cugraph::cugraph_algorithms ALIAS cugraph_algorithms)
 
 add_library(cugraph_sampling ${CUGRAPH_SAMPLING_SOURCES})
 add_library(cugraph::cugraph_sampling ALIAS cugraph_sampling)
-
-add_library(cugraph_mtmg ${CUGRAPH_MTMG_SOURCES})
-add_library(cugraph::cugraph_mtmg ALIAS cugraph_mtmg)
 
 # Umbrella target for consumers that want the entire C++ API
 add_library(cugraph INTERFACE)
@@ -522,7 +497,7 @@ SECTIONS
 }
 ]=])
 
-set(cugraph_libraries cugraph_core cugraph_algorithms cugraph_sampling cugraph_mtmg)
+set(cugraph_libraries cugraph_core cugraph_algorithms cugraph_sampling)
 foreach(cugraph_lib IN LISTS cugraph_libraries)
     set_target_properties(${cugraph_lib}
         PROPERTIES BUILD_RPATH                         "\$ORIGIN"
@@ -584,7 +559,6 @@ endforeach()
 
 target_link_libraries(cugraph_algorithms PUBLIC cugraph_core PRIVATE cuvs::cuvs)
 target_link_libraries(cugraph_sampling PUBLIC cugraph_core)
-target_link_libraries(cugraph_mtmg PUBLIC cugraph_core)
 
 
 
@@ -719,7 +693,7 @@ endif()
 rapids_cmake_install_lib_dir( lib_dir )
 include(CPack)
 
-install(TARGETS cugraph cugraph_core cugraph_algorithms cugraph_sampling cugraph_mtmg
+install(TARGETS cugraph cugraph_core cugraph_algorithms cugraph_sampling
         DESTINATION ${lib_dir}
         EXPORT cugraph-exports)
 
@@ -753,7 +727,7 @@ cuGraph library is a collection of GPU accelerated graph algorithms that process
 
 rapids_export(INSTALL cugraph
     EXPORT_SET cugraph-exports
-    GLOBAL_TARGETS cugraph cugraph_core cugraph_algorithms cugraph_sampling cugraph_mtmg cugraph_c
+    GLOBAL_TARGETS cugraph cugraph_core cugraph_algorithms cugraph_sampling cugraph_c
     NAMESPACE cugraph::
     DOCUMENTATION doc_string
     )
@@ -762,7 +736,7 @@ rapids_export(INSTALL cugraph
 # - build export ---------------------------------------------------------------
 rapids_export(BUILD cugraph
     EXPORT_SET cugraph-exports
-    GLOBAL_TARGETS cugraph cugraph_core cugraph_algorithms cugraph_sampling cugraph_mtmg cugraph_c
+    GLOBAL_TARGETS cugraph cugraph_core cugraph_algorithms cugraph_sampling cugraph_c
     NAMESPACE cugraph::
     DOCUMENTATION doc_string
     )

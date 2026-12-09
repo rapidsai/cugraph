@@ -102,8 +102,11 @@ class Tests_MGTransposeStorage
     std::optional<cugraph::edge_property_t<edge_t, weight_t>> mg_storage_transposed_edge_weights{
       std::nullopt};
     std::tie(mg_storage_transposed_graph, mg_storage_transposed_edge_weights, mg_renumber_map) =
-      cugraph::transpose_graph_storage(
-        *handle_, std::move(mg_graph), std::move(mg_edge_weights), std::move(mg_renumber_map));
+      cugraph::transpose_graph_storage(*handle_,
+                                       std::move(mg_graph),
+                                       std::move(mg_edge_weights),
+                                       std::move(mg_renumber_map),
+                                       true);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement
