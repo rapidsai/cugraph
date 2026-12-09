@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cugraph/graph.hpp>
+#include <cugraph/shuffle_functions.hpp>
 #include <cugraph/utilities/dataframe_buffer.hpp>
 #include <cugraph/utilities/device_functors.cuh>
 #include <cugraph/utilities/error.hpp>
@@ -18,6 +19,7 @@
 #include <cugraph/utilities/thrust_wrappers/scan.hpp>
 #include <cugraph/utilities/thrust_wrappers/sequence.hpp>
 #include <cugraph/utilities/thrust_wrappers/sort.hpp>
+#include <cugraph/vertex_property.hpp>
 
 #include <raft/core/handle.hpp>
 #include <raft/util/device_atomics.cuh>
@@ -30,6 +32,7 @@
 #include <cuda/functional>
 #include <cuda/iterator>
 #include <cuda/std/tuple>
+#include <thrust/copy.h>
 #include <thrust/fill.h>
 #include <thrust/for_each.h>
 #include <thrust/iterator/counting_iterator.h>
@@ -43,6 +46,7 @@
 #include <algorithm>
 #include <optional>
 #include <tuple>
+#include <vector>
 
 namespace cugraph {
 
@@ -658,6 +662,34 @@ void sort_adjacency_list(raft::handle_t const& handle,
                  segment_sorted_indices.begin() + (h_edge_offsets[i + 1] - h_edge_offsets[i]),
                  index_first + h_edge_offsets[i]);
   }
+}
+
+// Returns graph_view's local vertices (in the original vertex IDs if renumber_map is provided), to
+// be used as the vertex list in creating a new graph from graph_view's edges.
+template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+rmm::device_uvector<vertex_t> retrieve_vertex_list(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  std::optional<vertex_property_view_t<vertex_t, vertex_t const*>> renumber_map)
+{
+  rmm::device_uvector<vertex_t> vertices(graph_view.local_vertex_partition_range_size(),
+                                         handle.get_stream());
+  if (renumber_map) {
+    thrust::copy(handle.get_thrust_policy(),
+                 renumber_map->value_first(),
+                 renumber_map->value_first() + vertices.size(),
+                 vertices.begin());
+  } else {
+    cugraph::sequence(handle.get_thrust_policy(),
+                      vertices.begin(),
+                      vertices.end(),
+                      graph_view.local_vertex_partition_range_first());
+    if constexpr (multi_gpu) {
+      std::tie(vertices, std::ignore) = shuffle_ext_vertices(
+        handle, std::move(vertices), std::vector<arithmetic_device_uvector_t>{});
+    }
+  }
+  return vertices;
 }
 
 }  // namespace detail
