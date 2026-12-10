@@ -133,10 +133,9 @@ if(BUILD_CUGRAPH_MG_TESTS)
 
     target_link_libraries(cugraphmgtestutil
         PUBLIC
-            cugraph::cugraph_mg
+            cugraph::cugraph
         PRIVATE
             cuco::cuco
-            cugraph::cugraph
             NCCL::NCCL
             MPI::MPI_CXX
             GTest::gtest
@@ -1005,61 +1004,5 @@ ConfigureCTest(CAPI_EGONET_TEST c_api/egonet_test.c)
 ConfigureCTest(CAPI_TWO_HOP_NEIGHBORS_TEST c_api/two_hop_neighbors_test.c)
 ConfigureCTest(CAPI_K_TRUSS_TEST c_api/k_truss_test.c)
 ConfigureCTest(CAPI_MST_TEST c_api/legacy_mst_test.c)
-
-if (BUILD_CUGRAPH_MTMG_TESTS)
-    ###################################################################################################
-    # - MTMG tests -------------------------------------------------------------------------
-    ConfigureTest(MTMG_TEST mtmg/threaded_test.cpp)
-    target_link_libraries(MTMG_TEST
-                          PRIVATE
-                          cuco::cuco
-                          cugraphmgtestutil
-                          cugraph::cugraph_mtmg
-                          ${COMPILED_RAFT_LIB}
-                          ucx::ucp
-                          ucx::ucs
-                          ucxx::ucxx
-                         )
-
-    ConfigureTest(MTMG_LOUVAIN_TEST mtmg/threaded_test_louvain.cpp)
-    target_link_libraries(MTMG_LOUVAIN_TEST
-                          PRIVATE
-                          cuco::cuco
-                          cugraphmgtestutil
-                          cugraph::cugraph_mtmg
-                          ${COMPILED_RAFT_LIB}
-                          ucx::ucp
-                          ucx::ucs
-                          ucxx::ucxx
-                         )
-
-    ConfigureTest(MTMG_JACCARD_TEST mtmg/threaded_test_jaccard.cpp)
-    target_link_libraries(MTMG_JACCARD_TEST
-                          PRIVATE
-                          cuco::cuco
-                          cugraphmgtestutil
-                          cugraph::cugraph_mtmg
-                          ${COMPILED_RAFT_LIB}
-                          ucx::ucp
-                          ucx::ucs
-                          ucxx::ucxx
-                         )
-
-    if(BUILD_CUGRAPH_MG_TESTS)
-        ###############################################################################################
-        # - Multi-node MTMG tests ---------------------------------------------------------------------
-        ConfigureTest(MTMG_MULTINODE_TEST mtmg/multi_node_threaded_test.cpp utilities/mg_utilities.cpp)
-        target_link_libraries(MTMG_MULTINODE_TEST
-                              PRIVATE
-                              cuco::cuco
-                              cugraphmgtestutil
-                              cugraph::cugraph_mtmg
-                              ${COMPILED_RAFT_LIB}
-                              ucx::ucp
-                              ucx::ucs
-                              ucxx::ucxx
-                             )
-    endif(BUILD_CUGRAPH_MG_TESTS)
-endif(BUILD_CUGRAPH_MTMG_TESTS)
 
 rapids_test_install_relocatable(INSTALL_COMPONENT_SET testing_c DESTINATION bin/gtests/libcugraph_c)

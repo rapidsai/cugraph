@@ -11,6 +11,32 @@ namespace cugraph {
 
 // SG instantiation
 
+template CUGRAPH_EXPORT void renumber_ext_vertices<int32_t, false>(
+  raft::handle_t const& handle,
+  int32_t* vertices,
+  size_t num_vertices,
+  int32_t const* renumber_map_labels,
+  int32_t local_int_vertex_first,
+  int32_t local_int_vertex_last,
+  bool do_expensive_check);
+
+template CUGRAPH_EXPORT void renumber_local_ext_vertices<int32_t, false>(
+  raft::handle_t const& handle,
+  int32_t* vertices,
+  size_t num_vertices,
+  int32_t const* renumber_map_labels,
+  int32_t local_int_vertex_first,
+  int32_t local_int_vertex_last,
+  bool do_expensive_check);
+
+template CUGRAPH_EXPORT void unrenumber_int_vertices<int32_t, false>(
+  raft::handle_t const& handle,
+  int32_t* vertices,
+  size_t num_vertices,
+  int32_t const* renumber_map_labels,
+  raft::host_span<int32_t const> vertex_partition_range_lasts,
+  bool do_expensive_check);
+
 template CUGRAPH_EXPORT void unrenumber_local_int_vertices<int32_t>(
   raft::handle_t const& handle,
   int32_t* vertices,
