@@ -1,2 +1,4 @@
 *.cpp
+# The nanobind bindings are source files, not Cython output.
+!cugraph_python/nanobind/*.cpp
 __pycache__

@@ -611,7 +611,10 @@ std::pair<dendrogram_t<vertex_t>, weight_t> leiden_dendrogram(
 {
   CUGRAPH_EXPECTS(!graph_view.has_edge_mask(), "unimplemented.");
 
-  if (do_expensive_check) { /* currently, nothing to do */
+  if (do_expensive_check) {
+    // FIXME: Add a check that no edge weight is negative, and reject it as pagerank does. Negative
+    // weights are accepted silently even with do_expensive_check=true, and produce meaningless
+    // clusterings.
   }
 
   return detail::leiden(

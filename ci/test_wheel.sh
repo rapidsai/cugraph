@@ -13,6 +13,13 @@ if [[ "${arch}" == "aarch64" && ${RAPIDS_BUILD_TYPE} == "pull-request" ]]; then
 else
     python_package_name=${package_name//-/_}
 
+    # Most packages keep their tests inside the import package. cugraph_python keeps them beside
+    # it, so the wheel is tested exactly as installed.
+    tests_dir="./python/${package_name}/${python_package_name}/tests"
+    if [[ ! -d "${tests_dir}" ]]; then
+        tests_dir="./python/${package_name}/tests"
+    fi
+
     # Test runs that include tests that use dask require
     # --import-mode=append. See test_python.sh for details.
     RAPIDS_DATASET_ROOT_DIR=$(pwd)/datasets \
@@ -24,5 +31,5 @@ else
        -v \
        --import-mode=append \
        --benchmark-disable \
-       "./python/${package_name}/${python_package_name}/tests"
+       "${tests_dir}"
 fi

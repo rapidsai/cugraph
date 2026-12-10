@@ -96,6 +96,12 @@ neighbor_sample_impl(raft::handle_t const& handle,
         graph_view,
         raft::device_span<vertex_t const>{starting_vertices.data(), starting_vertices.size()}) == 0,
       "Invalid input arguments: there are invalid input vertices.");
+
+    // FIXME: Check that every edge type in edge_type_view lies in [0, *num_edge_types) when
+    // num_edge_types is set. Nothing here or in check_input_edges (sampling_post_processing_impl)
+    // checks graph edge types on this path, so an out-of-range type is sampled silently. cugraph's
+    // Python layer (python/cugraph_python/src/sampling.cu) checks it for now; move that check here
+    // when it is done in libcugraph.
   }
 
   CUGRAPH_EXPECTS(fan_out.size() > 0, "Invalid input argument: number of levels must be non-zero.");
