@@ -1654,19 +1654,18 @@ create_graph_impl(raft::handle_t const& handle,
   // 3. create a graph and edge_property_t objects.
 
   if constexpr (dynamic) {
-    auto number_of_edges = static_cast<edge_t>(indices.size());
+    auto number_of_edges       = static_cast<edge_t>(indices.size());
     auto [major_metadata,
           allocator,
           minors,
           multi_block_metadata_allocator,
           multi_block_metadata,
-          new_edge_properties] =
-      detail::build_dynamic_adjacency(handle,
-                                      std::move(offsets),
-                                      std::move(indices),
-                                      std::move(edge_properties),
-                                      large_vertex_buffer_type,
-                                      large_edge_buffer_type);
+          new_edge_properties] = detail::build_dynamic_adjacency(handle,
+                                                                 std::move(offsets),
+                                                                 std::move(indices),
+                                                                 std::move(edge_properties),
+                                                                 large_vertex_buffer_type,
+                                                                 large_edge_buffer_type);
 
     return std::make_tuple(
       cugraph::graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>(
@@ -1730,6 +1729,9 @@ create_graph_impl(raft::handle_t const& handle,
 {
   CUGRAPH_EXPECTS(edgelist_srcs.size() == edgelist_dsts.size(),
                   "Invalid input arguments: edgelist_srcs.size() != edgelist_dsts.size().");
+  CUGRAPH_EXPECTS((edgelist_srcs.size() > 0) || (edgelist_edge_properties.size() == 0),
+                  "Invalid input arguments: edge property types cannot be determined if "
+                  "edgelist_srcs.size() == 0.");
   std::for_each(edgelist_edge_properties.begin(),
                 edgelist_edge_properties.end(),
                 [sz = edgelist_srcs.size()](auto&& edge_property) {
@@ -1766,7 +1768,9 @@ create_graph_impl(raft::handle_t const& handle,
                       chunk_edge_counts.end(),
                       chunk_edge_displacements.begin(),
                       edge_t{0});
-  auto aggregate_edge_count = chunk_edge_displacements.back() + chunk_edge_counts.back();
+  auto aggregate_edge_count = (edgelist_srcs.size() > 0)
+                                ? (chunk_edge_displacements.back() + chunk_edge_counts.back())
+                                : edge_t{0};
 
   auto aggregate_edgelist_srcs =
     large_edge_buffer_type
