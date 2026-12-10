@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2022-2025, NVIDIA CORPORATION.
+# SPDX-FileCopyrightText: Copyright (c) 2022-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 import gc
@@ -8,8 +8,11 @@ import pytest
 import dask_cudf
 import numpy as np
 from cugraph.datasets import karate, dolphins, karate_disjoint
-from cugraph.structure.replicate_edgelist import replicate_edgelist
-from cudf.testing.testing import assert_frame_equal
+from cugraph.structure.replicate_edgelist import (
+    replicate_edgelist,
+    replicate_cudf_series,
+)
+from cudf.testing.testing import assert_frame_equal, assert_series_equal
 
 
 # =============================================================================
@@ -97,3 +100,25 @@ def test_mg_replicate_edgelist(
         expected_df = df[columns].sort_values([srcCol, dstCol]).reset_index(drop=True)
 
         assert_frame_equal(expected_df, result_df, check_dtype=False, check_like=True)
+
+
+@pytest.mark.mg
+@pytest.mark.parametrize("dataset", DATASETS)
+@pytest.mark.parametrize("distributed", IS_DISTRIBUTED)
+@pytest.mark.parametrize("column", ["src", "wgt"])
+def test_mg_replicate_cudf_series(dask_client, dataset, distributed, column):
+    dataset.unload()
+    series = dataset.get_edgelist()[column]
+
+    if distributed:
+        num_workers = dask_client.scheduler_info()["n_workers"]
+        series = dask_cudf.from_cudf(series, npartitions=num_workers)
+    ds = replicate_cudf_series(series)
+
+    if distributed:
+        series = series.compute()
+
+    expected = series.sort_values().reset_index(drop=True)
+    for i in range(ds.npartitions):
+        result = ds.get_partition(i).compute().sort_values().reset_index(drop=True)
+        assert_series_equal(expected, result, check_dtype=False, check_names=False)
