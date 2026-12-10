@@ -119,7 +119,7 @@ eigenvector_centrality(
       handle,
       pull_graph_view,
       view_concat(centralities, old_centralities.view()),
-      [] __device__(auto val) { return cuda::std::get<0>(val) + cuda::std::get<1>(val); },
+      [] __device__(auto, auto val) { return cuda::std::get<0>(val) + cuda::std::get<1>(val); },
       centralities);
 
     auto hypotenuse = std::sqrt(transform_reduce_v(
@@ -130,7 +130,11 @@ eigenvector_centrality(
       weight_t{0.0}));
 
     transform_v(
-      handle, pull_graph_view, centralities, divider_t<weight_t>{hypotenuse}, centralities);
+      handle,
+      pull_graph_view,
+      centralities,
+      [hypotenuse] __device__(auto, auto val) { return val / hypotenuse; },
+      centralities);
 
     auto diff_sum = transform_reduce_v(
       handle,

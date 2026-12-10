@@ -226,21 +226,22 @@ refine_clustering(raft::handle_t const& handle,
   // FIXME: Consider using bit mask logic here.  Would reduce memory by 8x
   vertex_property_t<vertex_t, uint8_t> singleton_and_connected_flags(handle, graph_view);
 
-  transform_v(handle,
-              graph_view,
-              view_concat(weighted_cut_of_vertices_to_louvain.view(),
-                          weighted_degree_of_vertices,
-                          vertex_louvain_cluster_weights.view()),
-              cuda::proclaim_return_type<uint8_t>(
-                [resolution, total_edge_weight] __device__(
-                  cuda::std::tuple<weight_t, weight_t, weight_t> wcut_wdeg_and_louvain_volume) {
-                  auto wcut           = cuda::std::get<0>(wcut_wdeg_and_louvain_volume);
-                  auto wdeg           = cuda::std::get<1>(wcut_wdeg_and_louvain_volume);
-                  auto louvain_volume = cuda::std::get<2>(wcut_wdeg_and_louvain_volume);
-                  return static_cast<uint8_t>(
-                    wcut > (resolution * wdeg * (louvain_volume - wdeg) / total_edge_weight));
-                }),
-              singleton_and_connected_flags.mutable_view());
+  transform_v(
+    handle,
+    graph_view,
+    view_concat(weighted_cut_of_vertices_to_louvain.view(),
+                weighted_degree_of_vertices,
+                vertex_louvain_cluster_weights.view()),
+    cuda::proclaim_return_type<uint8_t>(
+      [resolution, total_edge_weight] __device__(
+        vertex_t, cuda::std::tuple<weight_t, weight_t, weight_t> wcut_wdeg_and_louvain_volume) {
+        auto wcut           = cuda::std::get<0>(wcut_wdeg_and_louvain_volume);
+        auto wdeg           = cuda::std::get<1>(wcut_wdeg_and_louvain_volume);
+        auto louvain_volume = cuda::std::get<2>(wcut_wdeg_and_louvain_volume);
+        return static_cast<uint8_t>(
+          wcut > (resolution * wdeg * (louvain_volume - wdeg) / total_edge_weight));
+      }),
+    singleton_and_connected_flags.mutable_view());
 
   edge_src_property_t<vertex_t, weight_t> src_louvain_cluster_weight_cache(handle);
   edge_src_property_t<vertex_t, weight_t> src_cut_to_louvain_cache(handle);

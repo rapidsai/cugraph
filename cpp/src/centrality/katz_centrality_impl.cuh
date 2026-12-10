@@ -137,7 +137,7 @@ katz_centrality(
         handle,
         pull_graph_view,
         view_concat(new_katz_centralities, *betas),
-        [] __device__(auto val) {
+        [] __device__(auto, auto val) {
           auto const katz_centrality = cuda::std::get<0>(val);
           auto const beta            = cuda::std::get<1>(val);
           return katz_centrality + beta;
@@ -177,7 +177,11 @@ katz_centrality(
     CUGRAPH_EXPECTS(l2_norm > 0.0,
                     "L2 norm of the computed Katz Centrality values should be positive.");
     transform_v(
-      handle, pull_graph_view, katz_centralities, divider_t<result_t>{l2_norm}, katz_centralities);
+      handle,
+      pull_graph_view,
+      katz_centralities,
+      [l2_norm] __device__(auto, auto val) { return val / l2_norm; },
+      katz_centralities);
   }
 
   return std::make_tuple(std::move(local_katz_centralities),
