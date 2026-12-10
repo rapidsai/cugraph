@@ -39,10 +39,10 @@ class block_array_t {
                 std::optional<large_buffer_type_t> large_buffer_type = std::nullopt)
     : block_capacity_(block_capacity),
       num_blocks_(num_blocks),
-      block_storage_(large_buffer_type ? large_buffer_manager::allocate_memory_buffer<T>(
-                                           num_blocks * block_capacity, stream)
-                                       : allocate_dataframe_buffer<T>(num_blocks * block_capacity,
-                                                                      stream))
+      block_storage_(
+        large_buffer_type
+          ? large_buffer_manager::allocate_memory_buffer<T>(num_blocks * block_capacity, stream)
+          : allocate_dataframe_buffer<T>(num_blocks * block_capacity, stream))
   {
   }
 

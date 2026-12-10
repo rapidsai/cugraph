@@ -175,10 +175,10 @@ build_dynamic_adjacency(raft::handle_t const& handle,
 
   auto num_vertices = static_cast<vertex_t>(offsets.size() - 1);
 
-  auto bins = large_vertex_buffer_type
-                ? large_buffer_manager::allocate_memory_buffer<uint8_t>(num_vertices,
-                                                                        handle.get_stream())
-                : rmm::device_uvector<uint8_t>(num_vertices, handle.get_stream());
+  auto bins =
+    large_vertex_buffer_type
+      ? large_buffer_manager::allocate_memory_buffer<uint8_t>(num_vertices, handle.get_stream())
+      : rmm::device_uvector<uint8_t>(num_vertices, handle.get_stream());
   thrust::tabulate(handle.get_thrust_policy(),
                    bins.begin(),
                    bins.end(),
@@ -191,10 +191,10 @@ build_dynamic_adjacency(raft::handle_t const& handle,
                        return static_cast<uint8_t>(cuda::std::bit_width(degree - 1));
                      }));
 
-  auto majors = large_vertex_buffer_type
-                  ? large_buffer_manager::allocate_memory_buffer<vertex_t>(num_vertices,
-                                                                           handle.get_stream())
-                  : rmm::device_uvector<vertex_t>(num_vertices, handle.get_stream());
+  auto majors =
+    large_vertex_buffer_type
+      ? large_buffer_manager::allocate_memory_buffer<vertex_t>(num_vertices, handle.get_stream())
+      : rmm::device_uvector<vertex_t>(num_vertices, handle.get_stream());
   cugraph::sequence(handle.get_thrust_policy(), majors.begin(), majors.end(), vertex_t{0});
   thrust::sort_by_key(handle.get_thrust_policy(), bins.begin(), bins.end(), majors.begin());
 
@@ -311,10 +311,10 @@ build_dynamic_adjacency(raft::handle_t const& handle,
     }
   }
 
-  auto major_metadata = large_vertex_buffer_type
-                          ? large_buffer_manager::allocate_memory_buffer<uint64_t>(
-                              num_vertices, handle.get_stream())
-                          : rmm::device_uvector<uint64_t>(num_vertices, handle.get_stream());
+  auto major_metadata =
+    large_vertex_buffer_type
+      ? large_buffer_manager::allocate_memory_buffer<uint64_t>(num_vertices, handle.get_stream())
+      : rmm::device_uvector<uint64_t>(num_vertices, handle.get_stream());
   cugraph::fill(handle.get_thrust_policy(),
                 major_metadata.begin(),
                 major_metadata.end(),
@@ -422,11 +422,8 @@ build_dynamic_adjacency(raft::handle_t const& handle,
   for (auto& edge_property : edge_properties) {
     variant_type_dispatch(
       edge_property,
-      [&handle,
-       &h_minor_slabs,
-       &dynamic_edge_properties,
-       to_neighbor_slot,
-       large_edge_buffer_type](auto& values) {
+      [&handle, &h_minor_slabs, &dynamic_edge_properties, to_neighbor_slot, large_edge_buffer_type](
+        auto& values) {
         dynamic_edge_properties.push_back(build_dynamic_edge_property(
           handle, std::move(values), h_minor_slabs, to_neighbor_slot, large_edge_buffer_type));
       });

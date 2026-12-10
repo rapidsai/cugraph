@@ -16,6 +16,7 @@
 #include <rmm/mr/pinned_host_memory_resource.hpp>
 
 #include <cuda/std/tuple>
+
 #include <cuda_runtime_api.h>
 
 #include <gtest/gtest.h>
@@ -279,11 +280,10 @@ TEST_F(Tests_BlockStorage, AllocatesSlabsInLargeBuffer)
               device_storage, Tests_BlockStorage::k_bin, size_t{0}, handle.get_stream())),
             cudaMemoryTypeDevice);
 
-  cugraph::large_buffer_manager::init(
-    handle,
-    cugraph::large_buffer_manager::create_memory_buffer_resource(
-      rmm::mr::pinned_host_memory_resource{}),
-    std::nullopt);
+  cugraph::large_buffer_manager::init(handle,
+                                      cugraph::large_buffer_manager::create_memory_buffer_resource(
+                                        rmm::mr::pinned_host_memory_resource{}),
+                                      std::nullopt);
   {
     cugraph::dynamic::block_storage_t<int32_t> host_storage(
       Tests_BlockStorage::k_max_elements_per_slab,
