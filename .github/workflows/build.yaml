@@ -49,7 +49,6 @@ jobs:
     uses: rapidsai/shared-workflows/.github/workflows/compute-build-details.yaml@main
   cpp-build:
     needs: [build-details]
-    secrets: inherit # zizmor: ignore[secrets-inherit]
     uses: rapidsai/shared-workflows/.github/workflows/conda-cpp-build.yaml@main
     with:
       build_type: ${{ inputs.build_type || 'branch' }}
@@ -68,7 +67,6 @@ jobs:
       pull-requests: read
   python-build:
     needs: [build-details, cpp-build]
-    secrets: inherit # zizmor: ignore[secrets-inherit]
     uses: rapidsai/shared-workflows/.github/workflows/conda-python-build.yaml@main
     with:
       build_type: ${{ inputs.build_type || 'branch' }}
@@ -114,7 +112,6 @@ jobs:
   docs-build:
     if: github.ref_type == 'branch'
     needs: [docs-build-matrix, python-build]
-    secrets: inherit # zizmor: ignore[secrets-inherit]
     uses: rapidsai/shared-workflows/.github/workflows/custom-job.yaml@main
     strategy:
       fail-fast: false
@@ -136,7 +133,6 @@ jobs:
       pull-requests: read
   wheel-build-libcugraph:
     needs: [build-details]
-    secrets: inherit # zizmor: ignore[secrets-inherit]
     uses: rapidsai/shared-workflows/.github/workflows/wheels-build.yaml@main
     with:
       # build for every combination of arch and CUDA version, but only for the latest Python version
@@ -179,7 +175,6 @@ jobs:
       pull-requests: read
   wheel-build-pylibcugraph:
     needs: [build-details, wheel-build-libcugraph]
-    secrets: inherit # zizmor: ignore[secrets-inherit]
     uses: rapidsai/shared-workflows/.github/workflows/wheels-build.yaml@main
     with:
       build_type: ${{ inputs.build_type || 'branch' }}
@@ -222,7 +217,6 @@ jobs:
       pull-requests: read
   wheel-build-cugraph:
     needs: [build-details, wheel-build-pylibcugraph]
-    secrets: inherit # zizmor: ignore[secrets-inherit]
     uses: rapidsai/shared-workflows/.github/workflows/wheels-build.yaml@main
     with:
       build_type: ${{ inputs.build_type || 'branch' }}
@@ -265,7 +259,6 @@ jobs:
       pull-requests: read
   devcontainers:
     name: Build devcontainers
-    secrets: inherit  # zizmor: ignore[secrets-inherit]
     uses: rapidsai/shared-workflows/.github/workflows/build-devcontainers.yaml@main
     permissions:
       packages: write
