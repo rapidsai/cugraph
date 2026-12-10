@@ -128,14 +128,8 @@ extract(raft::handle_t const& handle,
     cugraph::transform_v(
       multi_gpu ? handle : light_handle,
       graph_view,
-      cugraph::view_concat(
-        cugraph::vertex_property_view_t{
-          thrust::make_counting_iterator(graph_view.local_vertex_partition_range_first()),
-          graph_view.local_vertex_partition_range_size()},
-        distance_property.view()),
-      [sentinel = std::numeric_limits<vertex_t>::max()] __device__(auto pair) {
-        auto v        = cuda::std::get<0>(pair);
-        auto distance = cuda::std::get<1>(pair);
+      distance_property.view(),
+      [sentinel = std::numeric_limits<vertex_t>::max()] __device__(vertex_t v, vertex_t distance) {
         return distance < sentinel ? v : sentinel;
       },
       local_reach.mutable_view());

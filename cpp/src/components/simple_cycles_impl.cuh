@@ -349,7 +349,7 @@ std::tuple<vertex_property_t<vertex_t, float>, double> compute_in_out_degree_pro
   transform_v(handle,
               graph_view,
               view_concat(in_degrees.view(), out_degrees.view()),
-              cuda::proclaim_return_type<float>([] __device__(auto in_out_degree) {
+              cuda::proclaim_return_type<float>([] __device__(auto, auto in_out_degree) {
                 return static_cast<float>(cuda::std::get<0>(in_out_degree)) *
                        static_cast<float>(cuda::std::get<1>(in_out_degree));
               }),

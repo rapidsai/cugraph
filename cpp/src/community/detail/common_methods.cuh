@@ -137,7 +137,7 @@ template <typename vertex_t, typename weight_t>
 struct cluster_update_op_t {
   bool up_down{};
   weight_t min_gain{};
-  __device__ vertex_t operator()(cuda::std::tuple<vertex_t, vertex_t, weight_t> p) const
+  __device__ vertex_t operator()(vertex_t, cuda::std::tuple<vertex_t, vertex_t, weight_t> p) const
   {
     vertex_t old_cluster      = cuda::std::get<0>(p);
     vertex_t new_cluster      = cuda::std::get<1>(p);
@@ -313,7 +313,7 @@ vertex_property_t<vertex_t, vertex_t> update_clustering_by_delta_modularity(
                 cuda::proclaim_return_type<weight_t>(
                   [d_cluster_weights = cluster_weights_v.data(),
                    d_cluster_keys    = cluster_keys_v.data(),
-                   num_clusters      = cluster_keys_v.size()] __device__(vertex_t cluster) {
+                   num_clusters = cluster_keys_v.size()] __device__(vertex_t, vertex_t cluster) {
                     auto pos = thrust::lower_bound(
                       thrust::seq, d_cluster_keys, d_cluster_keys + num_clusters, cluster);
                     return d_cluster_weights[pos - d_cluster_keys];

@@ -254,7 +254,7 @@ void accumulate_vertex_results(
       handle,
       graph_view,
       view_concat(distances.view(), centralities),
-      [count] __device__(auto values) {
+      [count] __device__(auto, auto values) {
         auto d          = cuda::std::get<0>(values);
         auto centrality = cuda::std::get<1>(values);
         if (d == vertex_t{0}) {
@@ -1450,16 +1450,12 @@ vertex_property_t<vertex_t, weight_t> betweenness_centrality(
     transform_v(
       handle,
       graph_view,
-      view_concat(vertex_property_view_t{thrust::make_counting_iterator(
-                                           graph_view.local_vertex_partition_range_first()),
-                                         graph_view.local_vertex_partition_range_size()},
-                  centralities.view()),
+      centralities.view(),
       [nonsource = *scale_nonsource,
        source    = *scale_source,
-       seeds     = seeds ? cuda::std::optional{*seeds} : cuda::std::nullopt] __device__(auto pair) {
-        auto v          = cuda::std::get<0>(pair);
-        auto centrality = cuda::std::get<1>(pair);
-        bool is_seed    = !seeds.has_value() ||
+       seeds     = seeds ? cuda::std::optional{*seeds}
+                         : cuda::std::nullopt] __device__(vertex_t v, auto centrality) {
+        bool is_seed = !seeds.has_value() ||
                        (thrust::find(thrust::seq, seeds->begin(), seeds->end(), v) != seeds->end());
         return centrality / (is_seed ? source : nonsource);
       },
