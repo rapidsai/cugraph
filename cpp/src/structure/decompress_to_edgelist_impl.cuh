@@ -136,7 +136,41 @@ decompress_to_edgelist_impl(
                   "Invalid input argument: large memory_buffer is not initialized.");
   CUGRAPH_EXPECTS(!graph_view.has_edge_mask(),
                   "Unimplemented: dynamic graphs do not support edge masks yet.");
-  if (do_expensive_check) { /* currently, nothing to do */
+  if (do_expensive_check) {
+    if ((edge_property_views.size() > 0) && (graph_view.compute_number_of_edges(handle) > 0)) {
+      auto minor_slab_iterators = graph_view.minor_slab_iterators();
+      std::vector<typename decltype(minor_slab_iterators)::value_type> h_minor_slab_iterators(
+        minor_slab_iterators.size());
+      raft::update_host(h_minor_slab_iterators.data(),
+                        minor_slab_iterators.data(),
+                        minor_slab_iterators.size(),
+                        handle.get_stream());
+      handle.sync_stream();
+
+      for (auto const& edge_property_view : edge_property_views) {
+        variant_type_dispatch(
+          edge_property_view, [&handle, &h_minor_slab_iterators](auto const& view) {
+            auto value_slab_iterators = view.slab_value_firsts();
+            CUGRAPH_EXPECTS(value_slab_iterators.size() == h_minor_slab_iterators.size(),
+                            "Invalid input argument: edge_property_views should be views of edge "
+                            "properties of the graph.");
+            std::vector<typename decltype(value_slab_iterators)::value_type> h_value_slab_iterators(
+              value_slab_iterators.size());
+            raft::update_host(h_value_slab_iterators.data(),
+                              value_slab_iterators.data(),
+                              value_slab_iterators.size(),
+                              handle.get_stream());
+            handle.sync_stream();
+            for (size_t bin = 0; bin < h_minor_slab_iterators.size(); ++bin) {
+              CUGRAPH_EXPECTS(
+                (h_minor_slab_iterators[bin] == nullptr) ||
+                  (h_value_slab_iterators[bin] != nullptr),
+                "Invalid input argument: edge_property_views should have a slab table for every "
+                "bin of the graph's minors.");
+            }
+          });
+      }
+    }
   }
 
   auto major_metadata                      = graph_view.local_edge_partition_major_metadata();

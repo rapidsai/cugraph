@@ -129,6 +129,41 @@ class Tests_DecompressToEdgelist
     }
 
     if (decompress_usecase.check_correctness) {
+      if constexpr (dynamic) {
+        if (graph_view.compute_number_of_edges(handle) > 0) {
+          // a default-constructed edge property view (not a view of any edge property) has no slab
+          // table, so it cannot address the graph's edges
+          EXPECT_THROW(
+            cugraph::decompress_to_edgelist(
+              handle,
+              graph_view,
+              std::vector<cugraph::edge_arithmetic_property_view_t<edge_t, true>>{
+                cugraph::edge_property_view_t<edge_t, weight_t const*, weight_t, true>{}},
+              std::optional<cugraph::vertex_property_view_t<vertex_t, vertex_t const*>>{
+                std::nullopt},
+              std::nullopt,
+              true),
+            cugraph::logic_error);
+
+          // the view of an edge property without slabs has a slab table but no slab for the graph's
+          // bins
+          cugraph::edge_property_t<edge_t, weight_t, true> slabless_property(
+            handle,
+            cugraph::dynamic::block_storage_t<weight_t>(
+              cugraph::detail::dynamic_graph_max_elements_per_edge_data_slab, handle.get_stream()));
+          EXPECT_THROW(cugraph::decompress_to_edgelist(
+                         handle,
+                         graph_view,
+                         std::vector<cugraph::edge_arithmetic_property_view_t<edge_t, true>>{
+                           slabless_property.view()},
+                         std::optional<cugraph::vertex_property_view_t<vertex_t, vertex_t const*>>{
+                           std::nullopt},
+                         std::nullopt,
+                         true),
+                       cugraph::logic_error);
+        }
+      }
+
       ASSERT_EQ(d_edgelist_srcs.size(),
                 static_cast<size_t>(graph_view.compute_number_of_edges(handle)))
         << "The number of decompressed edges does not match with the number of graph edges.";
