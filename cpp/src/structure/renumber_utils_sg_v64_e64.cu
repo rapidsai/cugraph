@@ -94,6 +94,22 @@ unrenumber_local_int_edges(raft::handle_t const& handle,
                            vertex_property_view_t<int64_t, int64_t const*> renumber_map,
                            bool do_expensive_check);
 
+template CUGRAPH_EXPORT std::tuple<rmm::device_uvector<int64_t>, rmm::device_uvector<int64_t>>
+unrenumber_local_int_edges(raft::handle_t const& handle,
+                           graph_view_t<int64_t, int64_t, false, false, true> const& graph_view,
+                           rmm::device_uvector<int64_t>&& edgelist_srcs,
+                           rmm::device_uvector<int64_t>&& edgelist_dsts,
+                           vertex_property_view_t<int64_t, int64_t const*> renumber_map,
+                           bool do_expensive_check);
+
+template CUGRAPH_EXPORT std::tuple<rmm::device_uvector<int64_t>, rmm::device_uvector<int64_t>>
+unrenumber_local_int_edges(raft::handle_t const& handle,
+                           graph_view_t<int64_t, int64_t, true, false, true> const& graph_view,
+                           rmm::device_uvector<int64_t>&& edgelist_srcs,
+                           rmm::device_uvector<int64_t>&& edgelist_dsts,
+                           vertex_property_view_t<int64_t, int64_t const*> renumber_map,
+                           bool do_expensive_check);
+
 template CUGRAPH_EXPORT rmm::device_uvector<int64_t> renumber_ext_vertices(
   raft::handle_t const& handle,
   graph_view_t<int64_t, int64_t, false, false> const& graph_view,

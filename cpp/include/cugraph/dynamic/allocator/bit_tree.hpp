@@ -11,11 +11,18 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <numeric>
 #include <vector>
 
 namespace cugraph {
 namespace dynamic {
+
+/**
+ * @brief Blocks [first_block_index, first_block_index + num_blocks) of one bit tree.
+ */
+struct block_index_run_t {
+  size_t first_block_index{0};
+  size_t num_blocks{0};
+};
 
 /**
  * @brief Tracks which fixed-size blocks are free in a block array.
@@ -89,26 +96,54 @@ class bit_tree_t {
   /**
    * @brief Bulk allocate `count` blocks.
    *
+   * Same as `allocate_runs(count)`, but returns one block index per block.
+   */
+  std::vector<size_t> allocate(size_t count)
+  {
+    auto const runs = allocate_runs(count);
+    std::vector<size_t> block_indices;
+    block_indices.reserve(count);
+    for (auto const& run : runs) {
+      for (size_t i = 0; i < run.num_blocks; ++i) {
+        block_indices.push_back(run.first_block_index + i);
+      }
+    }
+    return block_indices;
+  }
+
+  /**
+   * @brief Bulk allocate `count` blocks, returned as runs of consecutive block indices in
+   * ascending order.
+   *
    * Fails when fewer than `count` blocks are free. The caller checks `num_available_blocks()` and
    * asks only for that many, then continues in another slab. A new slab filled completely skips
    * the bit walk. Taking every remaining free block starts at the first leaf word that still has
    * a free block, then clears the tree.
    */
-  std::vector<size_t> allocate(size_t count)
+  std::vector<block_index_run_t> allocate_runs(size_t count)
   {
     CUGRAPH_EXPECTS(count <= num_available_blocks(),
                     "Cannot allocate from a bit tree with fewer free blocks than requested.");
-    if (count == size_t{0}) { return {}; }
+
+    std::vector<block_index_run_t> runs{};
+
+    if (count == size_t{0}) { return runs; }
+
+    auto append_block = [&runs](size_t block_index) {
+      if (!runs.empty() &&
+          (runs.back().first_block_index + runs.back().num_blocks == block_index)) {
+        ++runs.back().num_blocks;
+      } else {
+        runs.push_back(block_index_run_t{block_index, size_t{1}});
+      }
+    };
 
     if (num_occupied_blocks_ == size_t{0} && count == num_blocks_) {
       std::fill(array_.begin(), array_.end(), packed_bool_empty_mask());
       num_occupied_blocks_ = num_blocks_;
-      std::vector<size_t> block_indices(num_blocks_);
-      std::iota(block_indices.begin(), block_indices.end(), size_t{0});
-      return block_indices;
+      runs.push_back(block_index_run_t{size_t{0}, num_blocks_});
+      return runs;
     } else if (count == num_available_blocks()) {
-      std::vector<size_t> block_indices;
-      block_indices.reserve(count);
       auto const index      = first_available_leaf_bit_index();
       auto* const leaves    = last_level_ptr();
       auto const leaf_begin = (index - internal_summary_bits_) / packed_bools_per_word();
@@ -119,33 +154,32 @@ class bit_tree_t {
           auto const bit = static_cast<size_t>(std::countr_zero(word));
           if (block_base + bit >= num_blocks_) { break; }
           word &= ~packed_bool_mask(bit);
-          block_indices.push_back(block_base + bit);
+          append_block(block_base + bit);
         }
       }
       std::fill(array_.begin(), array_.end(), packed_bool_empty_mask());
       num_occupied_blocks_ = num_blocks_;
-      return block_indices;
+      return runs;
     }
 
-    std::vector<size_t> block_indices;
-    block_indices.reserve(count);
-
-    while (block_indices.size() < count) {
+    size_t num_allocated{0};
+    while (num_allocated < count) {
       auto const index       = first_available_leaf_bit_index();
       auto const word_offset = index / packed_bools_per_word();
       auto word              = array_[word_offset];
       auto const block_base  = index - internal_summary_bits_;
-      auto const remaining   = count - block_indices.size();
+      auto const remaining   = count - num_allocated;
       size_t taken           = 0;
       while (taken < remaining && word != packed_bool_empty_mask()) {
         auto const bit = static_cast<size_t>(std::countr_zero(word));
         if (block_base + bit >= num_blocks_) { break; }
         word &= ~packed_bool_mask(bit);
-        block_indices.push_back(block_base + bit);
+        append_block(block_base + bit);
         ++taken;
       }
       array_[word_offset] = word;
       num_occupied_blocks_ += taken;
+      num_allocated += taken;
 
       if (word == packed_bool_empty_mask()) {
         for (size_t parent_index = index / packed_bools_per_word(); parent_index != size_t{0};
@@ -157,7 +191,7 @@ class bit_tree_t {
       }
     }
 
-    return block_indices;
+    return runs;
   }
 
   void release(size_t block_index)

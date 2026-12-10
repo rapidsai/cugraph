@@ -616,6 +616,8 @@ std::enable_if_t<!multi_gpu, void> unrenumber_local_int_edges(raft::handle_t con
  * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
  * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
  * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam dynamic Flag indicating whether @p graph_view is a view of a dynamic graph (true) or a
+ * static graph (false).
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param graph_view Graph view object of the graph the edges belong to.
@@ -626,10 +628,10 @@ std::enable_if_t<!multi_gpu, void> unrenumber_local_int_edges(raft::handle_t con
  * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
  * @return Tuple of the unrenumbered (external) source and destination vertex IDs.
  */
-template <typename vertex_t, typename edge_t, bool store_transposed>
+template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic = false>
 std::tuple<rmm::device_uvector<vertex_t>, rmm::device_uvector<vertex_t>> unrenumber_local_int_edges(
   raft::handle_t const& handle,
-  graph_view_t<vertex_t, edge_t, store_transposed, false> const& graph_view,
+  graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic> const& graph_view,
   rmm::device_uvector<vertex_t>&& edgelist_srcs,
   rmm::device_uvector<vertex_t>&& edgelist_dsts,
   vertex_property_view_t<vertex_t, vertex_t const*> renumber_map,
@@ -765,6 +767,9 @@ decompress_to_edgelist(
  * true) as major indices in storing edges using a 2D sparse matrix.
  * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
  * or multi-GPU (true).
+ * @tparam dynamic Flag indicating whether @p graph_view is a view of a dynamic graph (true) or a
+ * static graph (false). Dynamic graphs are currently supported only in single-GPU, without edge
+ * masks.
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param graph_view Graph view object of the graph to be decompressed.
@@ -780,14 +785,18 @@ decompress_to_edgelist(
  * @return Tuple of edge sources, destinations, and edge property values (one vector per element of
  * @p edge_property_views, in the same order).
  */
-template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
+template <typename vertex_t,
+          typename edge_t,
+          bool store_transposed,
+          bool multi_gpu,
+          bool dynamic = false>
 std::tuple<rmm::device_uvector<vertex_t>,
            rmm::device_uvector<vertex_t>,
            std::vector<arithmetic_device_uvector_t>>
 decompress_to_edgelist(
   raft::handle_t const& handle,
-  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
-  std::vector<edge_arithmetic_property_view_t<edge_t>> const& edge_property_views,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic> const& graph_view,
+  std::vector<edge_arithmetic_property_view_t<edge_t, dynamic>> const& edge_property_views,
   std::optional<vertex_property_view_t<vertex_t, vertex_t const*>> renumber_map,
   std::optional<large_buffer_type_t> large_buffer_type = std::nullopt,
   bool do_expensive_check                              = false);
@@ -1571,6 +1580,8 @@ create_graph_from_edgelist(
  * true) as major indices in storing edges using a 2D sparse matrix.
  * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
  * or multi-GPU (true).
+ * @tparam dynamic Flag indicating whether to create a dynamic graph (true) or a static graph
+ * (false). Dynamic graphs are currently supported only in single-GPU.
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param vertices  If valid, part of the entire set of vertices in the graph to be renumbered.
@@ -1599,9 +1610,13 @@ create_graph_from_edgelist(
  * @return Tuple of the generated graph and optional edge_property_t objects storing the provided
  * edge properties and a renumber map (if @p renumber is true) stored in a vertex_property_t.
  */
-template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
-std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu>,
-           std::vector<edge_arithmetic_property_t<edge_t>>,
+template <typename vertex_t,
+          typename edge_t,
+          bool store_transposed,
+          bool multi_gpu,
+          bool dynamic = false>
+std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>,
+           std::vector<edge_arithmetic_property_t<edge_t, dynamic>>,
            std::optional<vertex_property_t<vertex_t, vertex_t>>>
 create_graph(raft::handle_t const& handle,
              std::optional<rmm::device_uvector<vertex_t>>&& vertices,
@@ -1687,6 +1702,8 @@ create_graph_from_edgelist(
  * true) as major indices in storing edges using a 2D sparse matrix.
  * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
  * or multi-GPU (true).
+ * @tparam dynamic Flag indicating whether to create a dynamic graph (true) or a static graph
+ * (false). Dynamic graphs are currently supported only in single-GPU.
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param vertices  If valid, part of the entire set of vertices in the graph to be renumbered.
@@ -1715,9 +1732,13 @@ create_graph_from_edgelist(
  * @return Tuple of the generated graph and optional edge_property_t objects storing the provided
  * edge properties and a renumber map (if @p renumber is true) stored in a vertex_property_t.
  */
-template <typename vertex_t, typename edge_t, bool store_transposed, bool multi_gpu>
-std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu>,
-           std::vector<edge_arithmetic_property_t<edge_t>>,
+template <typename vertex_t,
+          typename edge_t,
+          bool store_transposed,
+          bool multi_gpu,
+          bool dynamic = false>
+std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>,
+           std::vector<edge_arithmetic_property_t<edge_t, dynamic>>,
            std::optional<vertex_property_t<vertex_t, vertex_t>>>
 create_graph(raft::handle_t const& handle,
              std::optional<rmm::device_uvector<vertex_t>>&& vertices,

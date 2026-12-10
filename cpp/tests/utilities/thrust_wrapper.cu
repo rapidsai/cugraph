@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2021-2026, NVIDIA CORPORATION.
+ * SPDX-FileCopyrightText: Copyright (c) 2021-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -114,6 +114,67 @@ template std::tuple<rmm::device_uvector<int64_t>, rmm::device_uvector<int64_t>> 
   raft::handle_t const& handle,
   rmm::device_uvector<int64_t> const& first,
   rmm::device_uvector<int64_t> const& second);
+
+template <typename value_t, typename third_value_t>
+std::tuple<cugraph::dataframe_buffer_type_t<value_t>,
+           cugraph::dataframe_buffer_type_t<value_t>,
+           cugraph::dataframe_buffer_type_t<third_value_t>>
+sort(raft::handle_t const& handle,
+     cugraph::dataframe_buffer_type_t<value_t> const& first,
+     cugraph::dataframe_buffer_type_t<value_t> const& second,
+     cugraph::dataframe_buffer_type_t<third_value_t> const& third)
+{
+  auto sorted_first =
+    cugraph::allocate_dataframe_buffer<value_t>(size_dataframe_buffer(first), handle.get_stream());
+  auto sorted_second =
+    cugraph::allocate_dataframe_buffer<value_t>(size_dataframe_buffer(first), handle.get_stream());
+  auto sorted_third = cugraph::allocate_dataframe_buffer<third_value_t>(
+    size_dataframe_buffer(first), handle.get_stream());
+
+  auto input_first  = thrust::make_zip_iterator(cugraph::get_dataframe_buffer_begin(first),
+                                               cugraph::get_dataframe_buffer_begin(second),
+                                               cugraph::get_dataframe_buffer_begin(third));
+  auto output_first = thrust::make_zip_iterator(cugraph::get_dataframe_buffer_begin(sorted_first),
+                                                cugraph::get_dataframe_buffer_begin(sorted_second),
+                                                cugraph::get_dataframe_buffer_begin(sorted_third));
+  thrust::copy(handle.get_thrust_policy(),
+               input_first,
+               input_first + size_dataframe_buffer(first),
+               output_first);
+  cugraph::sort(
+    handle.get_thrust_policy(), output_first, output_first + size_dataframe_buffer(sorted_first));
+
+  return std::make_tuple(
+    std::move(sorted_first), std::move(sorted_second), std::move(sorted_third));
+}
+
+template std::
+  tuple<rmm::device_uvector<int32_t>, rmm::device_uvector<int32_t>, rmm::device_uvector<float>>
+  sort<int32_t, float>(raft::handle_t const& handle,
+                       rmm::device_uvector<int32_t> const& first,
+                       rmm::device_uvector<int32_t> const& second,
+                       rmm::device_uvector<float> const& third);
+
+template std::
+  tuple<rmm::device_uvector<int32_t>, rmm::device_uvector<int32_t>, rmm::device_uvector<double>>
+  sort<int32_t, double>(raft::handle_t const& handle,
+                        rmm::device_uvector<int32_t> const& first,
+                        rmm::device_uvector<int32_t> const& second,
+                        rmm::device_uvector<double> const& third);
+
+template std::
+  tuple<rmm::device_uvector<int64_t>, rmm::device_uvector<int64_t>, rmm::device_uvector<float>>
+  sort<int64_t, float>(raft::handle_t const& handle,
+                       rmm::device_uvector<int64_t> const& first,
+                       rmm::device_uvector<int64_t> const& second,
+                       rmm::device_uvector<float> const& third);
+
+template std::
+  tuple<rmm::device_uvector<int64_t>, rmm::device_uvector<int64_t>, rmm::device_uvector<double>>
+  sort<int64_t, double>(raft::handle_t const& handle,
+                        rmm::device_uvector<int64_t> const& first,
+                        rmm::device_uvector<int64_t> const& second,
+                        rmm::device_uvector<double> const& third);
 
 template <typename key_t, typename value_t>
 std::tuple<cugraph::dataframe_buffer_type_t<key_t>, cugraph::dataframe_buffer_type_t<value_t>>
