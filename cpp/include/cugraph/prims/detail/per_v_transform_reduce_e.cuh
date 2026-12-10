@@ -1545,7 +1545,7 @@ void per_v_transform_reduce_e(raft::handle_t const& handle,
         }
       }
       size_t value_size{0};
-      if constexpr (std::is_arithmetic_v<key_t>) {
+      if constexpr (std::is_arithmetic_v<T>) {
         value_size = sizeof(T);
       } else {
         value_size = cugraph::sum_thrust_tuple_element_sizes<T>();
@@ -1939,7 +1939,7 @@ void per_v_transform_reduce_e(raft::handle_t const& handle,
       std::conditional_t<try_bitmap,
                          std::optional<std::vector<rmm::device_uvector<uint32_t>>>,
                          std::byte /* dummy */>
-        edge_partition_bitmap_buffers{std::nullopt};
+        edge_partition_bitmap_buffers{};
       if constexpr (try_bitmap) {
         if (v_list_bitmap) {
           edge_partition_bitmap_buffers = std::vector<rmm::device_uvector<uint32_t>>{};
