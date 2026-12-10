@@ -161,10 +161,6 @@ build_dynamic_adjacency(raft::handle_t const& handle,
       "Invalid input argument: edge property size does not match the number of edges.");
   }
 
-  // FIXME: offsets and indices stay alive until every neighbor is copied to minors, so the peak
-  // memory footprint is roughly 2-3x the static graph's. Build in major-range chunks (allocate
-  // blocks and copy neighbors per chunk, then free that chunk's offsets and indices) to bring the
-  // peak close to the final dynamic graph's footprint.
   constexpr size_t max_block_size = dynamic_graph_max_elements_per_edge_data_slab;
   constexpr auto multi_block_bin  = static_cast<uint8_t>(adjacency_metadata_word::max_bin + 1);
   constexpr uint8_t invalid_bin   = std::numeric_limits<uint8_t>::max();
