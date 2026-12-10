@@ -1661,8 +1661,12 @@ create_graph_impl(raft::handle_t const& handle,
           multi_block_metadata_allocator,
           multi_block_metadata,
           new_edge_properties] =
-      detail::build_dynamic_adjacency(
-        handle, std::move(offsets), std::move(indices), std::move(edge_properties));
+      detail::build_dynamic_adjacency(handle,
+                                      std::move(offsets),
+                                      std::move(indices),
+                                      std::move(edge_properties),
+                                      large_vertex_buffer_type,
+                                      large_edge_buffer_type);
 
     return std::make_tuple(
       cugraph::graph_t<vertex_t, edge_t, store_transposed, multi_gpu, dynamic>(

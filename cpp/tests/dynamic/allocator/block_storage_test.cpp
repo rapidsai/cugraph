@@ -7,17 +7,24 @@
 #include "utilities/conversion_utilities.hpp"
 
 #include <cugraph/dynamic/allocator/block_storage.hpp>
+#include <cugraph/large_buffer_manager.hpp>
 #include <cugraph/utilities/error.hpp>
 
 #include <raft/core/handle.hpp>
+#include <raft/util/cuda_rt_essentials.hpp>
+
+#include <rmm/mr/pinned_host_memory_resource.hpp>
 
 #include <cuda/std/tuple>
+#include <cuda_runtime_api.h>
 
 #include <gtest/gtest.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
+#include <optional>
+#include <utility>
 #include <vector>
 
 class Tests_BlockStorage : public ::testing::Test {
@@ -254,6 +261,50 @@ TEST_F(Tests_BlockStorage, SlabDirectoryFollowsTableGrowth)
   for (size_t slab_id = 0; slab_id < num_slabs; ++slab_id) {
     EXPECT_NE(get_slab_iterator(storage, bin, slab_id, handle.get_stream()), nullptr);
   }
+}
+
+TEST_F(Tests_BlockStorage, AllocatesSlabsInLargeBuffer)
+{
+  raft::handle_t handle;
+  auto memory_type = [](int32_t const* ptr) {
+    cudaPointerAttributes attributes{};
+    RAFT_CUDA_TRY(cudaPointerGetAttributes(&attributes, ptr));
+    return attributes.type;
+  };
+
+  cugraph::dynamic::block_storage_t<int32_t> device_storage(
+    Tests_BlockStorage::k_max_elements_per_slab, handle.get_stream());
+  device_storage.allocate_slab(Tests_BlockStorage::k_bin, size_t{0}, handle.get_stream());
+  EXPECT_EQ(memory_type(get_slab_iterator(
+              device_storage, Tests_BlockStorage::k_bin, size_t{0}, handle.get_stream())),
+            cudaMemoryTypeDevice);
+
+  cugraph::large_buffer_manager::init(
+    handle,
+    cugraph::large_buffer_manager::create_memory_buffer_resource(
+      rmm::mr::pinned_host_memory_resource{}),
+    std::nullopt);
+  {
+    cugraph::dynamic::block_storage_t<int32_t> host_storage(
+      Tests_BlockStorage::k_max_elements_per_slab,
+      handle.get_stream(),
+      cugraph::large_buffer_type_t::MEMORY);
+    auto const bin = Tests_BlockStorage::k_bin;
+    host_storage.allocate_slab(bin, size_t{0}, handle.get_stream());
+    host_storage.allocate_slab(bin, size_t{1}, handle.get_stream());
+    host_storage.release_slab(bin, size_t{0}, handle.get_stream());
+    host_storage.allocate_slab(bin, size_t{0}, handle.get_stream());
+    for (size_t slab_id = 0; slab_id < size_t{2}; ++slab_id) {
+      EXPECT_EQ(memory_type(get_slab_iterator(host_storage, bin, slab_id, handle.get_stream())),
+                cudaMemoryTypeHost);
+    }
+
+    auto moved_storage = std::move(host_storage);
+    moved_storage.allocate_slab(bin, size_t{2}, handle.get_stream());
+    EXPECT_EQ(memory_type(get_slab_iterator(moved_storage, bin, size_t{2}, handle.get_stream())),
+              cudaMemoryTypeHost);
+  }
+  cugraph::large_buffer_manager::clear();
 }
 
 TEST_F(Tests_BlockStorage, RejectsInvalidArguments)

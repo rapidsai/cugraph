@@ -10,6 +10,7 @@
 #include <cugraph/dynamic/allocator/block_storage.hpp>
 #include <cugraph/edge_property.hpp>
 #include <cugraph/graph.hpp>
+#include <cugraph/large_buffer_manager.hpp>
 #include <cugraph/utilities/error.hpp>
 #include <cugraph/utilities/thrust_wrappers/fill.hpp>
 #include <cugraph/utilities/thrust_wrappers/sequence.hpp>
@@ -36,6 +37,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <tuple>
 #include <vector>
 
@@ -111,10 +113,11 @@ edge_property_t<edge_t, T, true> build_dynamic_edge_property(
   raft::handle_t const& handle,
   rmm::device_uvector<T>&& values,
   std::vector<std::tuple<size_t, size_t>> const& minor_slabs,
-  compressed_edge_to_neighbor_slot_t<vertex_t, edge_t> to_neighbor_slot)
+  compressed_edge_to_neighbor_slot_t<vertex_t, edge_t> to_neighbor_slot,
+  std::optional<large_buffer_type_t> large_edge_buffer_type)
 {
-  dynamic::block_storage_t<T> storage(dynamic_graph_max_elements_per_edge_data_slab,
-                                      handle.get_stream());
+  dynamic::block_storage_t<T> storage(
+    dynamic_graph_max_elements_per_edge_data_slab, handle.get_stream(), large_edge_buffer_type);
   for (auto [bin, slab_id] : minor_slabs) {
     storage.allocate_slab(bin, slab_id, handle.get_stream());
   }
@@ -137,6 +140,10 @@ edge_property_t<edge_t, T, true> build_dynamic_edge_property(
  * @brief Build dynamic adjacency storage from compressed sparse (CSR or CSC) offsets and indices.
  *
  * @param edge_properties Edge property values in the order of @p indices.
+ * @param large_vertex_buffer_type Large buffer type for the per-vertex vectors (temporaries and the
+ * adjacency metadata words); std::nullopt uses the current device resource.
+ * @param large_edge_buffer_type Large buffer type for the minors and edge property slabs;
+ * std::nullopt uses the current device resource.
  * @return Tuple of one 8-byte adjacency metadata word per major, the block allocator and the block
  * storage holding the minors, the block allocator and the block storage holding the multi-block
  * metadata words of the multi-block neighbor lists, and one dynamic edge property per element of
@@ -152,7 +159,9 @@ std::tuple<rmm::device_uvector<uint64_t>,
 build_dynamic_adjacency(raft::handle_t const& handle,
                         rmm::device_uvector<edge_t>&& offsets,
                         rmm::device_uvector<vertex_t>&& indices,
-                        std::vector<arithmetic_device_uvector_t>&& edge_properties)
+                        std::vector<arithmetic_device_uvector_t>&& edge_properties,
+                        std::optional<large_buffer_type_t> large_vertex_buffer_type,
+                        std::optional<large_buffer_type_t> large_edge_buffer_type)
 {
   for (auto& edge_property : edge_properties) {
     CUGRAPH_EXPECTS(
@@ -160,14 +169,16 @@ build_dynamic_adjacency(raft::handle_t const& handle,
         indices.size(),
       "Invalid input argument: edge property size does not match the number of edges.");
   }
-
   constexpr size_t max_block_size = dynamic_graph_max_elements_per_edge_data_slab;
   constexpr auto multi_block_bin  = static_cast<uint8_t>(adjacency_metadata_word::max_bin + 1);
   constexpr uint8_t invalid_bin   = std::numeric_limits<uint8_t>::max();
 
   auto num_vertices = static_cast<vertex_t>(offsets.size() - 1);
 
-  rmm::device_uvector<uint8_t> bins(num_vertices, handle.get_stream());
+  auto bins = large_vertex_buffer_type
+                ? large_buffer_manager::allocate_memory_buffer<uint8_t>(num_vertices,
+                                                                        handle.get_stream())
+                : rmm::device_uvector<uint8_t>(num_vertices, handle.get_stream());
   thrust::tabulate(handle.get_thrust_policy(),
                    bins.begin(),
                    bins.end(),
@@ -180,7 +191,10 @@ build_dynamic_adjacency(raft::handle_t const& handle,
                        return static_cast<uint8_t>(cuda::std::bit_width(degree - 1));
                      }));
 
-  rmm::device_uvector<vertex_t> majors(num_vertices, handle.get_stream());
+  auto majors = large_vertex_buffer_type
+                  ? large_buffer_manager::allocate_memory_buffer<vertex_t>(num_vertices,
+                                                                           handle.get_stream())
+                  : rmm::device_uvector<vertex_t>(num_vertices, handle.get_stream());
   cugraph::sequence(handle.get_thrust_policy(), majors.begin(), majors.end(), vertex_t{0});
   thrust::sort_by_key(handle.get_thrust_policy(), bins.begin(), bins.end(), majors.begin());
 
@@ -227,8 +241,8 @@ build_dynamic_adjacency(raft::handle_t const& handle,
   }
 
   dynamic::block_allocator_t allocator(dynamic_graph_max_elements_per_edge_data_slab);
-  dynamic::block_storage_t<vertex_t> minors(dynamic_graph_max_elements_per_edge_data_slab,
-                                            handle.get_stream());
+  dynamic::block_storage_t<vertex_t> minors(
+    dynamic_graph_max_elements_per_edge_data_slab, handle.get_stream(), large_edge_buffer_type);
   dynamic::block_allocator_t multi_block_metadata_allocator(
     dynamic_graph_max_elements_per_metadata_slab);
   dynamic::block_storage_t<uint64_t> multi_block_metadata(
@@ -297,7 +311,10 @@ build_dynamic_adjacency(raft::handle_t const& handle,
     }
   }
 
-  rmm::device_uvector<uint64_t> major_metadata(num_vertices, handle.get_stream());
+  auto major_metadata = large_vertex_buffer_type
+                          ? large_buffer_manager::allocate_memory_buffer<uint64_t>(
+                              num_vertices, handle.get_stream())
+                          : rmm::device_uvector<uint64_t>(num_vertices, handle.get_stream());
   cugraph::fill(handle.get_thrust_policy(),
                 major_metadata.begin(),
                 major_metadata.end(),
@@ -405,9 +422,13 @@ build_dynamic_adjacency(raft::handle_t const& handle,
   for (auto& edge_property : edge_properties) {
     variant_type_dispatch(
       edge_property,
-      [&handle, &h_minor_slabs, &dynamic_edge_properties, to_neighbor_slot](auto& values) {
-        dynamic_edge_properties.push_back(
-          build_dynamic_edge_property(handle, std::move(values), h_minor_slabs, to_neighbor_slot));
+      [&handle,
+       &h_minor_slabs,
+       &dynamic_edge_properties,
+       to_neighbor_slot,
+       large_edge_buffer_type](auto& values) {
+        dynamic_edge_properties.push_back(build_dynamic_edge_property(
+          handle, std::move(values), h_minor_slabs, to_neighbor_slot, large_edge_buffer_type));
       });
   }
   offsets.resize(0, handle.get_stream());

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cugraph/dynamic/allocator/block_array.hpp>
+#include <cugraph/large_buffer_manager.hpp>
 #include <cugraph/utilities/error.hpp>
 #include <cugraph/utilities/thrust_tuple_utils.hpp>
 
@@ -19,6 +20,7 @@
 #include <array>
 #include <bit>
 #include <cstddef>
+#include <optional>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -103,8 +105,11 @@ class block_storage_t {
   // an empty placeholder (no device memory); must be replaced before use
   block_storage_t() = default;
 
-  explicit block_storage_t(size_t max_elements_per_slab, cuda::stream_ref stream)
-    : max_elements_per_slab_(max_elements_per_slab)
+  // slab buffers are allocated in large_buffer_type (the slab directory is always in device memory)
+  explicit block_storage_t(size_t max_elements_per_slab,
+                           cuda::stream_ref stream,
+                           std::optional<large_buffer_type_t> large_buffer_type = std::nullopt)
+    : max_elements_per_slab_(max_elements_per_slab), large_buffer_type_(large_buffer_type)
   {
     CUGRAPH_EXPECTS(std::has_single_bit(max_elements_per_slab_),
                     "Invalid input argument: max_elements_per_slab must be a power of 2.");
@@ -129,12 +134,12 @@ class block_storage_t {
     auto& slabs         = slabs_[bin];
     auto const appended = slab_id == slabs.size();
     if (appended) {
-      slabs.emplace_back(block_capacity, num_blocks, stream);
+      slabs.emplace_back(block_capacity, num_blocks, stream, large_buffer_type_);
     } else {
       CUGRAPH_EXPECTS(slab_id < slabs.size(), "Invalid input argument: slab_id is out of range.");
       CUGRAPH_EXPECTS(slabs[slab_id].block_capacity() == size_t{0},
                       "Invalid input argument: slab buffer is already allocated.");
-      slabs[slab_id] = block_array_t<T>(block_capacity, num_blocks, stream);
+      slabs[slab_id] = block_array_t<T>(block_capacity, num_blocks, stream, large_buffer_type_);
     }
 
     if (appended) { resize_and_publish_slab_iterators(bin, slabs.size(), stream); }
@@ -213,6 +218,7 @@ class block_storage_t {
   std::array<std::vector<block_array_t<T>>, num_bins_v> slabs_{};
   field_slab_tables_type field_slab_tables_{};
   size_t max_elements_per_slab_{};
+  std::optional<large_buffer_type_t> large_buffer_type_{std::nullopt};
 };
 
 }  // namespace dynamic
