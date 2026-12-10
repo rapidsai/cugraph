@@ -56,20 +56,6 @@ __host__ __device__
   return slab_value_firsts[bin][slab_id];
 }
 
-template <typename... Iterators, size_t... Is>
-#ifdef __CUDACC__
-__host__ __device__
-#endif
-  auto
-  get_slab_value_first_impl(
-    cuda::std::tuple<raft::device_span<Iterators const* const>...> const& slab_value_firsts,
-    size_t bin,
-    size_t slab_id,
-    std::index_sequence<Is...>)
-{
-  return thrust::make_zip_iterator(cuda::std::get<Is>(slab_value_firsts)[bin][slab_id]...);
-}
-
 template <typename... Iterators>
 #ifdef __CUDACC__
 __host__ __device__
@@ -80,8 +66,11 @@ __host__ __device__
     size_t bin,
     size_t slab_id)
 {
-  return get_slab_value_first_impl(
-    slab_value_firsts, bin, slab_id, std::index_sequence_for<Iterators...>{});
+  return cuda::std::apply(
+    [bin, slab_id](auto const&... spans) {
+      return thrust::make_zip_iterator(spans[bin][slab_id]...);
+    },
+    slab_value_firsts);
 }
 
 template <typename Iterator>
