@@ -28,7 +28,7 @@ If you want one file in this folder (for sharing or reuse), run:
 CUGRAPH_EXPORT_BINDINGS=$PWD/bindgen.rs cargo check
 ```
 
-The generated file will be written to `rust/bindgen.rs`.
+The generated file will be written to `rust/bindgen.rs`. It is a build output and is git-ignored, so it is not committed.
 
 ### 3) Use a custom include directory
 

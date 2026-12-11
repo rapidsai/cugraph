@@ -35,7 +35,7 @@ rust/
 ├── Cargo.toml                       crate manifest (feature: runtime-link)
 ├── build.rs                         runs bindgen; optionally emits linker flags
 ├── wrapper.h                        aggregates the C API headers fed to bindgen
-├── bindgen.rs                       optional exported copy of the generated bindings
+├── bindgen.rs                       (untracked) optional export of generated bindings
 ├── HOWTO.md                         tutorial: bindings + PageRank walkthrough
 ├── src/
 │   ├── lib.rs                       includes generated bindings; error-message helper
