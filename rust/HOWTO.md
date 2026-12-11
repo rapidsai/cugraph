@@ -75,14 +75,14 @@ The code example is under _examples/pagerank_exmple.rs_
 ### Step 1: Create a CUDA Context Resource Handle
 A standard step for all CUDA application is to create a resource handle.
 A simple resource creation utility function is available for use
-```eamples/utils/resourcehandle.rx```
+```examples/utils/resourcehandle.rx```
   * create_resource_handle() - returns the resource handle
   * free_resource_handle(handle) - frees up the resource
 
 ### Step 2: Data Format - Not always Needed
 cuGraph expects column-based data in either COO, CSR, or CSC format. If your data is row-based, then it is up to you to first convert it. Likewise, it is up to you to get the data into COO, CSR, or CSC format.
 
-Using a package like [__Polars__](https://docs.pola.rs/) can help with getting the data in columar-format. Additional Polars supports the ability to read data directly into the GPU.  Lastely, Polars also has the ability to support data organized by the as defined by the [Arrow](https://arrow.apache.org/) specifiction.
+Using a package like [__Polars__](https://docs.pola.rs/) can help with getting the data in columar-format. Additional Polars supports the ability to read data directly into the GPU.  Lastely, Polars also has the ability to support data organized by the as defined by the [Arrow](https://arrow.apache.org/) specification.
 
 Assuming COO format, the needed GPU data variables would be
 ```
