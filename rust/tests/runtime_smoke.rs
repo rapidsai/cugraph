@@ -10,11 +10,9 @@ fn create_and_free_resource_handle() {
         let handle = libcugraph_c_sys::cugraph_create_resource_handle(std::ptr::null_mut());
         assert!(!handle.is_null(), "expected a non-null resource handle");
 
-        let rank = libcugraph_c_sys::cugraph_resource_handle_get_rank(handle);
-        let size = libcugraph_c_sys::cugraph_resource_handle_get_comm_size(handle);
-        assert!(rank >= 0);
-        assert!(size >= 1);
-
+        // Note: cugraph_resource_handle_get_rank/get_comm_size throw a C++ exception
+        // (aborting the process) on a single-GPU handle with no communicator, so
+        // they are intentionally not called here.
         libcugraph_c_sys::cugraph_free_resource_handle(handle);
     }
 }

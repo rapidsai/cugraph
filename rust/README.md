@@ -1,87 +1,127 @@
-# libcugraph C API Rust Bindings (bindgen)
+# libcugraph C API Rust Bindings (`libcugraph-c-sys`)
 
-This folder contains a minimal Rust setup to generate FFI bindings for
-`libcugraph_c` directly from the C API headers in this repository.
+> **Example only.** This folder shows how a Rust wrapper around cuGraph could
+> be created and used. There are currently no plans to publish any Rust
+> artifacts.
 
-It is intentionally low-level and does not provide a high-level Rust wrapper.
+This crate generates raw FFI bindings for `libcugraph_c` directly from the C API
+headers in this repository using [`bindgen`](https://github.com/rust-lang/rust-bindgen).
+It also includes a small, optional `safe` module and runnable examples that
+show how to call the C API from Rust.
 
 ## Not a library
-This collection of code provides C API headers and illustrative examples for users seeking to take advantage of the performance capabilities of GPU-accelerated cuGraph. It is not intended to serve as a standalone library; rather, it comprises components that developers may incorporate into their own codebases.
-This code is provided on an “as is” basis and should be regarded as a foundation for further development, adaptation, and customization.
 
+This code provides C API bindings and illustrative examples for developers who
+want to use GPU-accelerated cuGraph from Rust. It is not a standalone library;
+it is a foundation you can copy, adapt, and incorporate into your own code.
+It is provided "as is".
 
+## What's included
 
+| Piece | Description |
+| ----- | ----------- |
+| Generated bindings | Raw `extern "C"` functions, types, and constants for the headers in `cpp/include/cugraph_c`, produced at build time by `build.rs`. |
+| `safe` module | A thin RAII layer (`ResourceHandle`, `DeviceArray`, `Graph`, `CugraphError`) plus helpers that build a graph from CSC/CSR input. See [src/safe.rs](src/safe.rs). |
+| Examples | A resource-handle example and a complete PageRank example. |
+| Tests | Compile-time API checks and a runtime smoke test. |
 
-## What this provides
+For a step-by-step walkthrough of building a PageRank program, see
+[HOWTO.md](HOWTO.md).
 
-- `bindgen`-based generation from headers under `cpp/include/cugraph_c`
-- A single Rust crate (`libcugraph-c-sys`) with generated raw FFI items
-- Optional runtime linking support for smoke tests and examples
-- Example + tests showing direct C API usage from Rust
+## Repository layout
 
-## Layout
+```text
+rust/
+├── Cargo.toml                       crate manifest (feature: runtime-link)
+├── build.rs                         runs bindgen; optionally emits linker flags
+├── wrapper.h                        aggregates the C API headers fed to bindgen
+├── bindgen.rs                       optional exported copy of the generated bindings
+├── HOWTO.md                         tutorial: bindings + PageRank walkthrough
+├── src/
+│   ├── lib.rs                       includes generated bindings; error-message helper
+│   └── safe.rs                      RAII wrappers and CSC/CSR graph builders
+├── examples/
+│   ├── resource_handle_example.rs   minimal runtime example
+│   ├── pagerank_example.rs          end-to-end PageRank using the raw API
+│   └── utils/                       dataset reading and handle helpers for examples
+└── tests/
+    ├── abi_surface.rs               compile-time checks (no GPU needed)
+    └── runtime_smoke.rs             runtime smoke test (needs runtime-link)
+```
 
-- `Cargo.toml` : crate manifest
-- `build.rs` : runs bindgen and (optionally) emits linker directives
-- `wrapper.h` : aggregation header including the full C API surface
-- `src/lib.rs` : includes generated bindings and one small utility helper
-- `examples/resource_handle_example.rs` : minimal runtime example
-- `tests/abi_surface.rs` : compile-time shape checks
-- `tests/runtime_smoke.rs` : runtime smoke test (feature-gated)
+## How it works
+
+1. `wrapper.h` includes the `cugraph_c/*.h` headers.
+2. `build.rs` runs bindgen over `wrapper.h`, keeping only `cugraph_*` items and
+   the related constants and types (`bool_t`, `byte_t`, `data_type_id_t` values, etc.).
+3. The result is written to `bindgen.rs` in Cargo's `OUT_DIR` and pulled into
+   the crate by `include!` in `src/lib.rs`.
+4. With the `runtime-link` feature, `build.rs` also tells Cargo to link against
+   `libcugraph_c.so`. Without it, the crate only compiles; nothing is linked,
+   so no GPU or cuGraph build is required.
 
 ## Requirements
 
 - Rust toolchain (`cargo`, `rustc`)
-- `libclang` available to `bindgen` (for example, via conda or system install)
-- C headers from this repository (defaults to `../cpp/include`)
-- Optional runtime library for execution tests/examples: `libcugraph_c.so`
+- `libclang` available to bindgen (for example via conda or a system package)
+- The C headers from this repository (default: `../cpp/include`)
+- To run examples or the smoke test: a built `libcugraph_c.so` and a CUDA GPU
 
-## Generate bindings
+## Quick start
 
-From this directory:
+Generate the bindings (this also type-checks the crate):
 
 ```bash
 cargo check
 ```
 
-This runs `build.rs`, which generates `bindgen.rs` into Cargo `OUT_DIR`.
-
-## Environment variables
-
-- `CUGRAPH_INCLUDE_DIR`
-  - Optional include root for `cugraph_c/*.h`
-  - Default: `../cpp/include`
-- `CUGRAPH_LIB_DIR`
-  - Optional directory containing `libcugraph_c.so`
-  - Used when `runtime-link` feature is enabled
-- `CUGRAPH_EXPORT_BINDINGS`
-  - Optional output path for writing a single generated bindings file
-  - Example: `CUGRAPH_EXPORT_BINDINGS=$PWD/bindgen.rs cargo check`
-
-## Run example with runtime linking
+Run the resource-handle example against a built library:
 
 ```bash
 CUGRAPH_LIB_DIR=/path/to/lib cargo run --example resource_handle_example --features runtime-link
 ```
 
-## Run tests
+Run the PageRank example:
 
-Compile-only API checks:
+```bash
+CUGRAPH_LIB_DIR=/path/to/lib cargo run --example pagerank_example --features runtime-link
+```
+
+## Environment variables
+
+| Variable | Purpose | Default |
+| -------- | ------- | ------- |
+| `CUGRAPH_INCLUDE_DIR` | Root directory containing `cugraph_c/*.h` | `../cpp/include` |
+| `CUGRAPH_LIB_DIR` | Directory containing `libcugraph_c.so`; used with `runtime-link` | none |
+| `CUGRAPH_EXPORT_BINDINGS` | Also write the generated bindings to this path | none |
+
+Example: export the generated bindings to a file you can read.
+
+```bash
+CUGRAPH_EXPORT_BINDINGS=$PWD/bindgen.rs cargo check
+```
+
+## Tests
+
+Compile-only API checks (no GPU or library needed):
 
 ```bash
 cargo test --test abi_surface
 ```
 
-Runtime smoke test (requires shared library):
+Runtime smoke test (needs the shared library):
 
 ```bash
 CUGRAPH_LIB_DIR=/path/to/lib cargo test --test runtime_smoke --features runtime-link
 ```
 
-## Notes
+## Notes and limitations
 
-- This setup targets the C API only (`libcugraph_c`).
-- No C++ wrappers and no Cython are used.
-- Generated bindings are intentionally broad to expose the raw API surface.
-- `tree_algorithms.h` and `layout_algorithms.h` are currently excluded from
-  `wrapper.h` for this initial Rust binding scope.
+- Targets the C API only (`libcugraph_c`). No C++ wrappers or Cython are used.
+- The generated bindings are intentionally broad and expose the raw API surface.
+  Most calls are `unsafe`; callers must free every object they create
+  (graphs, arrays, results, error objects).
+- `tree_algorithms.h` and `layout_algorithms.h` are excluded from `wrapper.h`
+  for this initial scope.
+- The `safe` module covers only a small subset (handles, device arrays, graph
+  construction) and is meant as a pattern to extend, not a complete wrapper.
