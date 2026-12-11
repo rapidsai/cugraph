@@ -97,7 +97,6 @@ if [[ "${package_dir}" != "python/libcugraph" ]]; then
       --exclude "libcugraph_algorithms.so"
       --exclude "libcugraph_sampling.so"
       --exclude "libcugraph_c.so"
-      --exclude "libcugraph_mtmg.so"
     )
 fi
 
