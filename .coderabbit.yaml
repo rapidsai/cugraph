@@ -53,6 +53,9 @@ reviews:
         - Verify GPU availability checks before tests
         - Check for proper error handling and meaningful error messages
 
+  path_filters:
+    - "!rust/**/*"
+
 knowledge_base:
   opt_out: false
   code_guidelines:
