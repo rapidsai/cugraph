@@ -38,7 +38,6 @@ jobs:
       packages: read
       pull-requests: read
   conda-cpp-tests:
-    secrets: inherit # zizmor: ignore[secrets-inherit]
     uses: rapidsai/shared-workflows/.github/workflows/conda-cpp-tests.yaml@main
     with:
       build_type: ${{ inputs.build_type }}
@@ -54,7 +53,8 @@ jobs:
       packages: read
       pull-requests: read
   conda-python-tests:
-    secrets: inherit # zizmor: ignore[secrets-inherit]
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     uses: rapidsai/shared-workflows/.github/workflows/conda-python-tests.yaml@main
     with:
       build_type: ${{ inputs.build_type }}
@@ -70,7 +70,6 @@ jobs:
       packages: read
       pull-requests: read
   wheel-tests-pylibcugraph:
-    secrets: inherit # zizmor: ignore[secrets-inherit]
     uses: rapidsai/shared-workflows/.github/workflows/wheels-test.yaml@main
     with:
       build_type: ${{ inputs.build_type }}
@@ -86,7 +85,6 @@ jobs:
       packages: read
       pull-requests: read
   wheel-tests-cugraph:
-    secrets: inherit # zizmor: ignore[secrets-inherit]
     uses: rapidsai/shared-workflows/.github/workflows/wheels-test.yaml@main
     with:
       build_type: ${{ inputs.build_type }}
