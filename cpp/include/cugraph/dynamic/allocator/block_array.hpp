@@ -4,12 +4,14 @@
  */
 #pragma once
 
+#include <cugraph/large_buffer_manager.hpp>
 #include <cugraph/utilities/dataframe_buffer.hpp>
 #include <cugraph/utilities/thrust_tuple_utils.hpp>
 
 #include <cuda/stream>
 
 #include <cstddef>
+#include <optional>
 
 namespace cugraph {
 namespace dynamic {
@@ -31,10 +33,16 @@ class block_array_t {
   using iterator       = dataframe_buffer_iterator_type_t<T>;
   using const_iterator = dataframe_buffer_const_iterator_type_t<T>;
 
-  block_array_t(size_t block_capacity, size_t num_blocks, cuda::stream_ref stream)
+  block_array_t(size_t block_capacity,
+                size_t num_blocks,
+                cuda::stream_ref stream,
+                std::optional<large_buffer_type_t> large_buffer_type = std::nullopt)
     : block_capacity_(block_capacity),
       num_blocks_(num_blocks),
-      block_storage_(allocate_dataframe_buffer<T>(num_blocks * block_capacity, stream))
+      block_storage_(
+        large_buffer_type
+          ? large_buffer_manager::allocate_memory_buffer<T>(num_blocks * block_capacity, stream)
+          : allocate_dataframe_buffer<T>(num_blocks * block_capacity, stream))
   {
   }
 

@@ -50,40 +50,40 @@ using const_arithmetic_device_span_t = std::variant<std::monostate,
                                                     raft::device_span<int64_t const>,
                                                     raft::device_span<size_t const>>;
 
-template <typename edge_t>
+template <typename edge_t, bool dynamic = false>
 using edge_arithmetic_property_t = std::variant<std::monostate,
-                                                cugraph::edge_property_t<edge_t, float>,
-                                                cugraph::edge_property_t<edge_t, double>,
-                                                cugraph::edge_property_t<edge_t, int8_t>,
-                                                cugraph::edge_property_t<edge_t, uint8_t>,
-                                                cugraph::edge_property_t<edge_t, int16_t>,
-                                                cugraph::edge_property_t<edge_t, int32_t>,
-                                                cugraph::edge_property_t<edge_t, int64_t>,
-                                                cugraph::edge_property_t<edge_t, size_t>>;
+                                                cugraph::edge_property_t<edge_t, float, dynamic>,
+                                                cugraph::edge_property_t<edge_t, double, dynamic>,
+                                                cugraph::edge_property_t<edge_t, int8_t, dynamic>,
+                                                cugraph::edge_property_t<edge_t, uint8_t, dynamic>,
+                                                cugraph::edge_property_t<edge_t, int16_t, dynamic>,
+                                                cugraph::edge_property_t<edge_t, int32_t, dynamic>,
+                                                cugraph::edge_property_t<edge_t, int64_t, dynamic>,
+                                                cugraph::edge_property_t<edge_t, size_t, dynamic>>;
 
-template <typename edge_t>
+template <typename edge_t, bool dynamic = false>
 using edge_arithmetic_property_view_t =
   std::variant<std::monostate,
-               cugraph::edge_property_view_t<edge_t, float const*>,
-               cugraph::edge_property_view_t<edge_t, double const*>,
-               cugraph::edge_property_view_t<edge_t, int8_t const*>,
-               cugraph::edge_property_view_t<edge_t, uint8_t const*>,
-               cugraph::edge_property_view_t<edge_t, int16_t const*>,
-               cugraph::edge_property_view_t<edge_t, int32_t const*>,
-               cugraph::edge_property_view_t<edge_t, int64_t const*>,
-               cugraph::edge_property_view_t<edge_t, size_t const*>>;
+               cugraph::edge_property_view_t<edge_t, float const*, float, dynamic>,
+               cugraph::edge_property_view_t<edge_t, double const*, double, dynamic>,
+               cugraph::edge_property_view_t<edge_t, int8_t const*, int8_t, dynamic>,
+               cugraph::edge_property_view_t<edge_t, uint8_t const*, uint8_t, dynamic>,
+               cugraph::edge_property_view_t<edge_t, int16_t const*, int16_t, dynamic>,
+               cugraph::edge_property_view_t<edge_t, int32_t const*, int32_t, dynamic>,
+               cugraph::edge_property_view_t<edge_t, int64_t const*, int64_t, dynamic>,
+               cugraph::edge_property_view_t<edge_t, size_t const*, size_t, dynamic>>;
 
-template <typename edge_t>
+template <typename edge_t, bool dynamic = false>
 using edge_arithmetic_property_mutable_view_t =
   std::variant<std::monostate,
-               cugraph::edge_property_view_t<edge_t, float*>,
-               cugraph::edge_property_view_t<edge_t, double*>,
-               cugraph::edge_property_view_t<edge_t, int8_t*>,
-               cugraph::edge_property_view_t<edge_t, uint8_t*>,
-               cugraph::edge_property_view_t<edge_t, int16_t*>,
-               cugraph::edge_property_view_t<edge_t, int32_t*>,
-               cugraph::edge_property_view_t<edge_t, int64_t*>,
-               cugraph::edge_property_view_t<edge_t, size_t*>>;
+               cugraph::edge_property_view_t<edge_t, float*, float, dynamic>,
+               cugraph::edge_property_view_t<edge_t, double*, double, dynamic>,
+               cugraph::edge_property_view_t<edge_t, int8_t*, int8_t, dynamic>,
+               cugraph::edge_property_view_t<edge_t, uint8_t*, uint8_t, dynamic>,
+               cugraph::edge_property_view_t<edge_t, int16_t*, int16_t, dynamic>,
+               cugraph::edge_property_view_t<edge_t, int32_t*, int32_t, dynamic>,
+               cugraph::edge_property_view_t<edge_t, int64_t*, int64_t, dynamic>,
+               cugraph::edge_property_view_t<edge_t, size_t*, size_t, dynamic>>;
 
 template <typename dispatched_type_t, typename func_t>
 auto variant_type_dispatch(dispatched_type_t& property, func_t func)

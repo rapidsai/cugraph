@@ -741,10 +741,10 @@ std::tuple<rmm::device_uvector<vertex_t>, rmm::device_uvector<vertex_t>> unrenum
   return std::make_tuple(std::move(edgelist_srcs), std::move(edgelist_dsts));
 }
 
-template <typename vertex_t, typename edge_t, bool store_transposed>
+template <typename vertex_t, typename edge_t, bool store_transposed, bool dynamic>
 std::tuple<rmm::device_uvector<vertex_t>, rmm::device_uvector<vertex_t>> unrenumber_local_int_edges(
   raft::handle_t const& handle,
-  graph_view_t<vertex_t, edge_t, store_transposed, false> const& graph_view,
+  graph_view_t<vertex_t, edge_t, store_transposed, false, dynamic> const& graph_view,
   rmm::device_uvector<vertex_t>&& edgelist_srcs,
   rmm::device_uvector<vertex_t>&& edgelist_dsts,
   vertex_property_view_t<vertex_t, vertex_t const*> renumber_map,

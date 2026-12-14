@@ -29,6 +29,16 @@ struct block_location_t {
 };
 
 /**
+ * @brief Allocated blocks [first_block_index, first_block_index + num_blocks) of one slab.
+ */
+struct block_location_run_t {
+  size_t bin{0};
+  size_t slab_id{0};
+  size_t first_block_index{0};
+  size_t num_blocks{0};
+};
+
+/**
  * @brief Host-side free-block tracker.
  *
  * Owns one `bit_tree_t` per slab. Does not allocate device memory. A returned `slab_id` tells
@@ -81,13 +91,33 @@ class block_allocator_t {
   std::tuple<std::vector<block_location_t>, std::vector<size_t>> allocate(size_t block_capacity,
                                                                           size_t count)
   {
-    auto const bin = checked_bin(block_capacity);
+    auto [runs, slab_ids] = allocate_runs(block_capacity, count);
     std::vector<block_location_t> blocks;
-    std::vector<size_t> slab_ids;
     blocks.reserve(count);
+    for (auto const& run : runs) {
+      for (size_t i = 0; i < run.num_blocks; ++i) {
+        blocks.push_back(block_location_t{run.bin, run.slab_id, run.first_block_index + i});
+      }
+    }
+    return std::make_tuple(std::move(blocks), std::move(slab_ids));
+  }
 
-    while (blocks.size() < count) {
-      auto const remaining = count - blocks.size();
+  /**
+   * @brief Bulk allocate `count` blocks in one bin, returned as runs of consecutive blocks.
+   *
+   * Same as `allocate(block_capacity, count)`, but the host memory is proportional to the number
+   * of runs instead of `count`.
+   */
+  std::tuple<std::vector<block_location_run_t>, std::vector<size_t>> allocate_runs(
+    size_t block_capacity, size_t count)
+  {
+    auto const bin = checked_bin(block_capacity);
+    std::vector<block_location_run_t> runs;
+    std::vector<size_t> slab_ids;
+
+    size_t num_allocated{0};
+    while (num_allocated < count) {
+      auto const remaining = count - num_allocated;
       auto& trees          = bit_trees_[bin];
       auto slab_id         = find_live_slab(bin);
       if (!slab_id.has_value()) {
@@ -95,14 +125,14 @@ class block_allocator_t {
         slab_ids.push_back(*slab_id);
       }
 
-      auto const request       = std::min(remaining, trees[*slab_id].num_available_blocks());
-      auto const block_indices = trees[*slab_id].allocate(request);
-      for (auto const block_index : block_indices) {
-        blocks.push_back(block_location_t{bin, *slab_id, block_index});
+      auto const request = std::min(remaining, trees[*slab_id].num_available_blocks());
+      for (auto const& run : trees[*slab_id].allocate_runs(request)) {
+        runs.push_back(block_location_run_t{bin, *slab_id, run.first_block_index, run.num_blocks});
       }
+      num_allocated += request;
     }
 
-    return std::make_tuple(std::move(blocks), std::move(slab_ids));
+    return std::make_tuple(std::move(runs), std::move(slab_ids));
   }
 
   /**
