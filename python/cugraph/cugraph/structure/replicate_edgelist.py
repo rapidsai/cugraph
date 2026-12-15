@@ -107,7 +107,7 @@ def _mg_call_plc_replicate(
     sID: bytes,
     dask_object: dict,
     input_type: str,
-    col_names: list,
+    col_names: list = None,
 ) -> Union[dask_cudf.DataFrame, dask_cudf.Series]:
     if input_type == "dataframe":
         result = [
@@ -121,7 +121,7 @@ def _mg_call_plc_replicate(
             )
             for w, edata in dask_object.items()
         ]
-    elif input_type == "dataframe":
+    elif input_type == "series":
         result = [
             client.submit(
                 _call_plc_replicate_series,
