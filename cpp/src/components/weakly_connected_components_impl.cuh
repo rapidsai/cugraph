@@ -360,19 +360,13 @@ weakly_connected_components_impl(raft::handle_t const& handle,
 
     // 2-1. filter out isolated vertices
 
-    transform_v(
-      handle,
-      level_graph_view,
-      view_concat(vertex_property_view_t{thrust::make_counting_iterator(
-                                           level_graph_view.local_vertex_partition_range_first()),
-                                         level_graph_view.local_vertex_partition_range_size()},
-                  degrees.view()),
-      cuda::proclaim_return_type<vertex_t>([] __device__(cuda::std::tuple<vertex_t, edge_t> pair) {
-        auto v      = cuda::std::get<0>(pair);
-        auto degree = cuda::std::get<1>(pair);
-        return degree > 0 ? invalid_component_id<vertex_t>::value : v;
-      }),
-      level_components);
+    transform_v(handle,
+                level_graph_view,
+                degrees.view(),
+                cuda::proclaim_return_type<vertex_t>([] __device__(vertex_t v, edge_t degree) {
+                  return degree > 0 ? invalid_component_id<vertex_t>::value : v;
+                }),
+                level_components);
 
     // 2-2. decide whether to run BFS first or not
 
@@ -456,21 +450,16 @@ weakly_connected_components_impl(raft::handle_t const& handle,
       // 2-3-2. set level_components[] = start_vertex if reachable from the starting vertex and
       // itself if not reachable
 
-      transform_v(
-        handle,
-        level_graph_view,
-        view_concat(vertex_property_view_t{thrust::make_counting_iterator(
-                                             level_graph_view.local_vertex_partition_range_first()),
-                                           level_graph_view.local_vertex_partition_range_size()},
-                    distances.view()),
-        cuda::proclaim_return_type<vertex_t>(
-          [start_vertex     = *bfs_start_vertex,
-           invalid_distance = std::numeric_limits<vertex_t>::max()] __device__(auto pair) {
-            auto v = cuda::std::get<0>(pair);
-            auto d = cuda::std::get<1>(pair);
-            return d != invalid_distance ? start_vertex : v;
-          }),
-        level_components);
+      transform_v(handle,
+                  level_graph_view,
+                  distances.view(),
+                  cuda::proclaim_return_type<vertex_t>(
+                    [start_vertex = *bfs_start_vertex,
+                     invalid_distance =
+                       std::numeric_limits<vertex_t>::max()] __device__(vertex_t v, vertex_t d) {
+                      return d != invalid_distance ? start_vertex : v;
+                    }),
+                  level_components);
 
       // 2-3-3. extract edges that are unreachable from the starting vertex
 
@@ -479,9 +468,8 @@ weakly_connected_components_impl(raft::handle_t const& handle,
                   level_graph_view,
                   distances.view(),
                   cuda::proclaim_return_type<bool>(
-                    [invalid_distance = std::numeric_limits<vertex_t>::max()] __device__(auto d) {
-                      return d != invalid_distance;
-                    }),
+                    [invalid_distance = std::numeric_limits<vertex_t>::max()] __device__(
+                      auto, auto d) { return d != invalid_distance; }),
                   visited.mutable_view());
 
       edge_src_property_t<vertex_t, bool> edge_src_visited(handle, level_graph_view);
@@ -1050,7 +1038,8 @@ weakly_connected_components_impl(raft::handle_t const& handle,
       transform_v(handle,
                   push_graph_view,
                   level_component_vectors[current_level].view(),
-                  update_op,
+                  cuda::proclaim_return_type<vertex_t>(
+                    [update_op] __device__(vertex_t, vertex_t old) { return update_op(old); }),
                   current_level_components);
     } else {
       // graphs for levels > 0 are created here as static graphs (no vertex insertion/deletion),

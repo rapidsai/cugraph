@@ -37,10 +37,13 @@
 
 namespace cugraph {
 
-template <typename edge_t>
+template <typename vertex_t, typename edge_t>
 struct is_k_or_greater_t {
   edge_t k{};
-  __device__ bool operator()(edge_t core_number) const { return core_number >= edge_t{k}; }
+  __device__ bool operator()(vertex_t, edge_t core_number) const
+  {
+    return core_number >= edge_t{k};
+  }
 };
 
 template <typename vertex_t, typename edge_t>
@@ -220,7 +223,7 @@ k_truss(raft::handle_t const& handle,
       transform_v(handle,
                   cur_graph_view,
                   core_numbers.view(),
-                  is_k_or_greater_t<edge_t>{k - 1},
+                  is_k_or_greater_t<vertex_t, edge_t>{k - 1},
                   in_k_minus_1_core_flags.mutable_view());
       update_edge_src_property(handle,
                                cur_graph_view,

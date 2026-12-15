@@ -7,6 +7,8 @@
 #include <cugraph/export.hpp>
 #include <cugraph/graph_view.hpp>
 #include <cugraph/utilities/device_functors.cuh>
+#include <cugraph/utilities/error.hpp>
+#include <cugraph/utilities/host_scalar_comm.hpp>
 #include <cugraph/utilities/packed_bool_utils.hpp>
 #include <cugraph/utilities/thrust_wrappers/gather.hpp>
 #include <cugraph/vertex_property_device_view.cuh>
@@ -16,6 +18,7 @@
 #include <rmm/exec_policy.hpp>
 
 #include <cuda/iterator>
+#include <thrust/count.h>
 #include <thrust/distance.h>
 #include <thrust/transform.h>
 
@@ -24,9 +27,9 @@ namespace CUGRAPH_EXPORT cugraph {
 /**
  * @brief Gather vertex property values for the input vertices.
  *
- * This function is inspired by thrust::gather(). For each vertex in [@p vertex_first, @p
- * vertex_last), the corresponding vertex property value is written to @p output_first. Vertex IDs
- * are local to this GPU.
+ * This function is inspired by thrust::gather(). The vertex property value of the vertex at
+ * position `i` in [@p vertex_first, @p vertex_last) is written to position `i` in the range
+ * beginning at @p output_first. Vertices must be local to this GPU.
  *
  * @tparam GraphViewType Type of the passed non-owning graph object.
  * @tparam VertexIterator Type of the iterator for input vertex IDs.
@@ -35,8 +38,9 @@ namespace CUGRAPH_EXPORT cugraph {
  * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
  * handles to various CUDA libraries) to run graph algorithms.
  * @param graph_view Non-owning graph object.
- * @param vertex_first Beginning of the vertex IDs to gather.
- * @param vertex_last End of the vertex IDs to gather.
+ * @param vertex_first Beginning of the vertex IDs. [@p vertex_first, @p vertex_last) must be local
+ * vertices of this GPU.
+ * @param vertex_last End of the vertex IDs.
  * @param vertex_value_input Wrapper used to access input vertex property values (for the vertices
  * assigned to this process in multi-GPU). Use `vertex_property_t::view()`.
  * @param output_first Beginning of the output range. The output range must hold at least
@@ -58,7 +62,19 @@ void gather_v(raft::handle_t const& handle,
   using vertex_t = typename GraphViewType::vertex_type;
 
   if (do_expensive_check) {
-    // currently, nothing to do
+    auto num_invalids = thrust::count_if(
+      handle.get_thrust_policy(),
+      vertex_first,
+      vertex_last,
+      detail::check_out_of_range_t<vertex_t>{graph_view.local_vertex_partition_range_first(),
+                                             graph_view.local_vertex_partition_range_last()});
+    if constexpr (GraphViewType::is_multi_gpu) {
+      num_invalids = host_scalar_allreduce(
+        handle.get_comms(), num_invalids, raft::comms::op_t::SUM, handle.get_stream());
+    }
+    CUGRAPH_EXPECTS(
+      num_invalids == 0,
+      "Invalid input argument: invalid or non-local vertices in [vertex_first, vertex_last).");
   }
 
   if constexpr (cugraph::has_packed_bool_element<typename VertexValueInputWrapper::value_iterator,

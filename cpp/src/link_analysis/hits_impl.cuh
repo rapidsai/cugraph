@@ -37,7 +37,7 @@ void normalize(raft::handle_t const& handle,
     handle,
     graph_view,
     vertex_values,
-    [hubs_norm] __device__(auto val) { return val / hubs_norm; },
+    [hubs_norm] __device__(auto, auto val) { return val / hubs_norm; },
     vertex_values);
 }
 

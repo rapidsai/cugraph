@@ -54,9 +54,9 @@ struct v_to_core_number_t {
 };
 
 // a workaround for cudaErrorInvalidDeviceFunction error when device lambda is used
-template <typename edge_t>
+template <typename vertex_t, typename edge_t>
 struct mult_degree_by_two_t {
-  __device__ edge_t operator()(edge_t d) const { return d * edge_t{2}; }
+  __device__ edge_t operator()(vertex_t, edge_t d) const { return d * edge_t{2}; }
 };
 
 }  // namespace
@@ -109,7 +109,7 @@ vertex_property_t<vertex_t, edge_t> core_number(
       transform_v(handle,
                   cur_graph_view,
                   core_numbers.view(),
-                  mult_degree_by_two_t<edge_t>{},
+                  mult_degree_by_two_t<vertex_t, edge_t>{},
                   core_numbers.mutable_view());
     }
   } else {
@@ -124,7 +124,7 @@ vertex_property_t<vertex_t, edge_t> core_number(
         handle,
         cur_graph_view,
         view_concat(core_numbers.view(), out_degrees.view()),
-        [] __device__(auto p) { return cuda::std::get<0>(p) + cuda::std::get<1>(p); },
+        [] __device__(auto, auto p) { return cuda::std::get<0>(p) + cuda::std::get<1>(p); },
         core_numbers.mutable_view());
     }
   }
@@ -144,7 +144,7 @@ vertex_property_t<vertex_t, edge_t> core_number(
       handle,
       cur_graph_view,
       core_numbers.view(),
-      [k_first] __device__(auto c) { return c < k_first ? edge_t{0} : c; },
+      [k_first] __device__(auto, auto c) { return c < k_first ? edge_t{0} : c; },
       core_numbers.mutable_view());
   }
 

@@ -7,6 +7,8 @@
 #include <cugraph/export.hpp>
 #include <cugraph/graph_view.hpp>
 #include <cugraph/utilities/device_functors.cuh>
+#include <cugraph/utilities/error.hpp>
+#include <cugraph/utilities/host_scalar_comm.hpp>
 #include <cugraph/utilities/packed_bool_utils.hpp>
 #include <cugraph/utilities/thrust_wrappers/scatter.hpp>
 #include <cugraph/vertex_property_device_view.cuh>
@@ -16,6 +18,8 @@
 #include <rmm/exec_policy.hpp>
 
 #include <cuda/iterator>
+#include <cuda/std/iterator>
+#include <thrust/count.h>
 #include <thrust/distance.h>
 #include <thrust/for_each.h>
 #include <thrust/iterator/counting_iterator.h>
@@ -27,7 +31,7 @@ namespace CUGRAPH_EXPORT cugraph {
  *
  * This function is inspired by thrust::scatter(). The value at position `i` in [@p input_first, @p
  * input_last) is written to the vertex property of the vertex at position `i` in the range
- * beginning at @p vertex_first. Vertex IDs are local to this GPU.
+ * beginning at @p vertex_first. Vertices must be local to this GPU.
  *
  * @tparam GraphViewType Type of the passed non-owning graph object.
  * @tparam InputIterator Type of the iterator for input values.
@@ -38,8 +42,8 @@ namespace CUGRAPH_EXPORT cugraph {
  * @param graph_view Non-owning graph object.
  * @param input_first Beginning of the values to scatter.
  * @param input_last End of the values to scatter.
- * @param vertex_first Beginning of the vertex IDs. This range must hold at least
- * `thrust::distance(input_first, input_last)` vertices.
+ * @param vertex_first Beginning of the vertex IDs. [@p vertex_first, @p vertex_first +
+ * cuda::std::distance(@p input_first, @p input_last)) must be local vertices of this GPU.
  * @param vertex_value_output Wrapper used to store output vertex property values (for the vertices
  * assigned to this process in multi-GPU). Use `vertex_property_t::mutable_view()`.
  * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
@@ -59,7 +63,19 @@ void scatter_v(raft::handle_t const& handle,
   using vertex_t = typename GraphViewType::vertex_type;
 
   if (do_expensive_check) {
-    // currently, nothing to do
+    auto num_invalids = thrust::count_if(
+      handle.get_thrust_policy(),
+      vertex_first,
+      vertex_first + cuda::std::distance(input_first, input_last),
+      detail::check_out_of_range_t<vertex_t>{graph_view.local_vertex_partition_range_first(),
+                                             graph_view.local_vertex_partition_range_last()});
+    if constexpr (GraphViewType::is_multi_gpu) {
+      num_invalids = host_scalar_allreduce(
+        handle.get_comms(), num_invalids, raft::comms::op_t::SUM, handle.get_stream());
+    }
+    CUGRAPH_EXPECTS(num_invalids == 0,
+                    "Invalid input argument: invalid or non-local vertices in [vertex_first, "
+                    "vertex_first + cuda::std::distance(input_first, input_last)).");
   }
 
   if constexpr (cugraph::has_packed_bool_element<typename VertexValueOutputWrapper::value_iterator,
