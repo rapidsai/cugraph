@@ -197,11 +197,12 @@ pagerank(raft::handle_t const& handle,
     } else {
       auto tmp_vertex_out_degrees = compute_out_degrees(handle, pull_graph_view);
       tmp_vertex_out_weight_sums  = vertex_property_t<vertex_t, weight_t>(handle, pull_graph_view);
-      transform_v(handle,
-                  pull_graph_view,
-                  tmp_vertex_out_degrees.view(),
-                  detail::typecast_t<edge_t, weight_t>{},
-                  tmp_vertex_out_weight_sums->mutable_view());
+      transform_v(
+        handle,
+        pull_graph_view,
+        tmp_vertex_out_degrees.view(),
+        [] __device__(vertex_t, edge_t d) { return static_cast<weight_t>(d); },
+        tmp_vertex_out_weight_sums->mutable_view());
     }
   }
   auto const out_weight_sums = precomputed_vertex_out_weight_sums
@@ -256,7 +257,7 @@ pagerank(raft::handle_t const& handle,
       handle,
       pull_graph_view,
       view_concat(pageranks, out_weight_sums),
-      [] __device__(auto val) {
+      [] __device__(auto, auto val) {
         auto const pagerank       = cuda::std::get<0>(val);
         auto const out_weight_sum = cuda::std::get<1>(val);
         auto const divisor = out_weight_sum == result_t{0.0} ? result_t{1.0} : out_weight_sum;

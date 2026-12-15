@@ -557,20 +557,20 @@ extract_forest_pruned_graph_and_isolated_trees(
       handle.get_thrust_policy(), sorted_vertices.begin(), sorted_vertices.end(), indices.begin());
     mg_isolated_trees_to_graph_map =
       cugraph::vertex_property_t<vertex_t, vertex_t>(handle, mg_isolated_trees_view);
-    cugraph::transform_v(
-      handle,
-      mg_isolated_trees_view,
-      mg_isolated_trees_renumber_map.view(),
-      cuda::proclaim_return_type<vertex_t>([sorted_vertices = raft::device_span<vertex_t const>(
-                                              sorted_vertices.data(), sorted_vertices.size()),
-                                            indices = raft::device_span<vertex_t const>(
-                                              indices.data(), indices.size())] __device__(auto v) {
-        auto it =
-          thrust::lower_bound(thrust::seq, sorted_vertices.begin(), sorted_vertices.end(), v);
-        assert((it != sorted_vertices.end()) && (*it == v));
-        return indices[cuda::std::distance(sorted_vertices.begin(), it)];
-      }),
-      mg_isolated_trees_to_graph_map.mutable_view());
+    cugraph::transform_v(handle,
+                         mg_isolated_trees_view,
+                         mg_isolated_trees_renumber_map.view(),
+                         cuda::proclaim_return_type<vertex_t>(
+                           [sorted_vertices = raft::device_span<vertex_t const>(
+                              sorted_vertices.data(), sorted_vertices.size()),
+                            indices = raft::device_span<vertex_t const>(
+                              indices.data(), indices.size())] __device__(auto, auto v) {
+                             auto it = thrust::lower_bound(
+                               thrust::seq, sorted_vertices.begin(), sorted_vertices.end(), v);
+                             assert((it != sorted_vertices.end()) && (*it == v));
+                             return indices[cuda::std::distance(sorted_vertices.begin(), it)];
+                           }),
+                         mg_isolated_trees_to_graph_map.mutable_view());
   }
 
   rmm::device_uvector<vertex_t> mg_graph_to_pruned_graph_map(0, handle.get_stream());
@@ -622,20 +622,20 @@ extract_forest_pruned_graph_and_isolated_trees(
       handle.get_thrust_policy(), sorted_vertices.begin(), sorted_vertices.end(), indices.begin());
     mg_pruned_graph_to_graph_map =
       cugraph::vertex_property_t<vertex_t, vertex_t>(handle, mg_pruned_graph_view);
-    cugraph::transform_v(
-      handle,
-      mg_pruned_graph_view,
-      mg_pruned_graph_renumber_map.view(),
-      cuda::proclaim_return_type<vertex_t>([sorted_vertices = raft::device_span<vertex_t const>(
-                                              sorted_vertices.data(), sorted_vertices.size()),
-                                            indices = raft::device_span<vertex_t const>(
-                                              indices.data(), indices.size())] __device__(auto v) {
-        auto it =
-          thrust::lower_bound(thrust::seq, sorted_vertices.begin(), sorted_vertices.end(), v);
-        assert((it != sorted_vertices.end()) && (*it == v));
-        return indices[cuda::std::distance(sorted_vertices.begin(), it)];
-      }),
-      mg_pruned_graph_to_graph_map.mutable_view());
+    cugraph::transform_v(handle,
+                         mg_pruned_graph_view,
+                         mg_pruned_graph_renumber_map.view(),
+                         cuda::proclaim_return_type<vertex_t>(
+                           [sorted_vertices = raft::device_span<vertex_t const>(
+                              sorted_vertices.data(), sorted_vertices.size()),
+                            indices = raft::device_span<vertex_t const>(
+                              indices.data(), indices.size())] __device__(auto, auto v) {
+                             auto it = thrust::lower_bound(
+                               thrust::seq, sorted_vertices.begin(), sorted_vertices.end(), v);
+                             assert((it != sorted_vertices.end()) && (*it == v));
+                             return indices[cuda::std::distance(sorted_vertices.begin(), it)];
+                           }),
+                         mg_pruned_graph_to_graph_map.mutable_view());
   }
 
   return std::make_tuple(std::move(mg_pruned_graph),

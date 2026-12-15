@@ -125,19 +125,21 @@ class Tests_StronglyConnectedComponent
         h_cugraph_components = cugraph::test::to_host(handle, d_components);
       }
 
-      std::unordered_map<vertex_t, vertex_t> cuda_to_reference_map{};
-      for (size_t i = 0; i < h_reference_components.size(); ++i) {
-        cuda_to_reference_map.insert({h_cugraph_components[i], h_reference_components[i]});
-      }
-      std::transform(
-        h_cugraph_components.begin(),
-        h_cugraph_components.end(),
-        h_cugraph_components.begin(),
-        [&cuda_to_reference_map](auto cugraph_c) { return cuda_to_reference_map[cugraph_c]; });
+      ASSERT_EQ(h_cugraph_components.size(), h_reference_components.size());
 
-      ASSERT_TRUE(std::equal(
-        h_reference_components.begin(), h_reference_components.end(), h_cugraph_components.begin()))
-        << "components do not match with the reference values.";
+      std::unordered_map<vertex_t, vertex_t> cugraph_to_reference_map{};
+      std::unordered_map<vertex_t, vertex_t> reference_to_cugraph_map{};
+      bool match{true};
+      for (size_t i = 0; match && (i < h_reference_components.size()); ++i) {
+        auto cugraph_c   = h_cugraph_components[i];
+        auto reference_c = h_reference_components[i];
+        match =
+          (cugraph_to_reference_map.insert({cugraph_c, reference_c}).first->second ==
+           reference_c) &&
+          (reference_to_cugraph_map.insert({reference_c, cugraph_c}).first->second == cugraph_c);
+      }
+
+      ASSERT_TRUE(match) << "components do not match with the reference values.";
     }
   }
 };
@@ -178,6 +180,15 @@ INSTANTIATE_TEST_SUITE_P(
                                     cugraph::test::File_Usecase("test/datasets/cage6.mtx")),
                     std::make_tuple(StronglyConnectedComponents_Usecase{true},
                                     cugraph::test::File_Usecase("test/datasets/cage6.mtx"))));
+
+INSTANTIATE_TEST_SUITE_P(
+  file_large_test,
+  Tests_StronglyConnectedComponents_File,
+  ::testing::Values(
+    std::make_tuple(StronglyConnectedComponents_Usecase{false},
+                    cugraph::test::File_Usecase("test/datasets/soc-LiveJournal1.mtx")),
+    std::make_tuple(StronglyConnectedComponents_Usecase{true},
+                    cugraph::test::File_Usecase("test/datasets/soc-LiveJournal1.mtx"))));
 
 INSTANTIATE_TEST_SUITE_P(
   rmat_small_test,

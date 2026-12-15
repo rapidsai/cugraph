@@ -53,6 +53,16 @@ class vertex_property_view_t {
   vertex_t range_size_{0};
 };
 
+template <typename T>
+struct is_vertex_property_view : std::false_type {};
+
+template <typename vertex_t, typename ValueIterator, typename value_t>
+struct is_vertex_property_view<vertex_property_view_t<vertex_t, ValueIterator, value_t>>
+  : std::true_type {};
+
+template <typename T>
+inline constexpr bool is_vertex_property_view_v = is_vertex_property_view<T>::value;
+
 class vertex_dummy_property_view_t {
  public:
   using value_type     = cuda::std::nullopt_t;

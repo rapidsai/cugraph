@@ -52,6 +52,11 @@ struct vertex_property_transform {
     cuda::hash<vertex_t, cuda::hash_algorithm::murmurhash3_32> hash_func{};
     return make_property_value<property_t>(hash_func(v) % mod);
   }
+
+  constexpr __device__ property_t operator()(vertex_t, vertex_t label) const
+  {
+    return (*this)(label);
+  }
 };
 
 template <typename vertex_t, typename property_t>
