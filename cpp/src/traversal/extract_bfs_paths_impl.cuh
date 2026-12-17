@@ -76,12 +76,11 @@ struct map_index_to_path_offset {
   // must agree with compute_max_distance, otherwise the offset can exceed the paths buffer
   size_t __device__ operator()(size_t idx)
   {
-    auto offset = vertex_partition_.local_vertex_partition_offset_from_vertex_nocheck(
-      destinations_[idx]);
+    auto offset =
+      vertex_partition_.local_vertex_partition_offset_from_vertex_nocheck(destinations_[idx]);
 
     return (idx * max_path_length_) +
-           ((predecessors_.get(offset) == invalid_vertex_) ? vertex_t{0}
-                                                            : distances_.get(offset));
+           ((predecessors_.get(offset) == invalid_vertex_) ? vertex_t{0} : distances_.get(offset));
   }
 };
 
@@ -169,12 +168,13 @@ std::tuple<rmm::device_uvector<vertex_t>, vertex_t> extract_bfs_paths(
     0 == thrust::count_if(handle.get_thrust_policy(),
                           destinations.begin(),
                           destinations.end(),
-                          [vertex_partition] __device__(auto v) {
+                          [vertex_partition] __device__(auto v) -> bool {
                             return !(vertex_partition.is_valid_vertex(v) &&
                                      vertex_partition.in_local_vertex_partition_range_nocheck(v));
                           }),
-    multi_gpu ? "Invalid input argument: destinations must be valid and partitioned on the correct GPU"
-              : "Invalid input argument: destinations contain invalid vertex IDs.");
+    multi_gpu
+      ? "Invalid input argument: destinations must be valid and partitioned on the correct GPU"
+      : "Invalid input argument: destinations contain invalid vertex IDs.");
 
   //
   //  Now what we want to do is to walk back the paths.
