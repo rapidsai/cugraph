@@ -119,30 +119,14 @@ class Tests_ExtractBfsPaths
     auto h_distances    = cugraph::test::to_host(handle, d_distances);
     auto h_predecessors = cugraph::test::to_host(handle, d_predecessors);
 
-    rmm::device_uvector<vertex_t> d_vertices(graph_view.number_of_vertices(), handle.get_stream());
-    {
-      constexpr vertex_t invalid_vertex = cugraph::invalid_vertex_id<vertex_t>::value;
-      auto local_vertex_first           = vertex_t{0};
-      cugraph::sequence(rmm::exec_policy(handle.get_stream()),
-                        d_vertices.begin(),
-                        d_vertices.begin() + d_vertices.size(),
-                        local_vertex_first);
-      auto end_iter = thrust::remove_if(
-        handle.get_thrust_policy(),
-        d_vertices.begin(),
-        d_vertices.end(),
-        [invalid_vertex, predecessors = d_predecessors.data(), local_vertex_first] __device__(
-          auto v) { return predecessors[v - local_vertex_first] == invalid_vertex; });
-      d_vertices.resize(cuda::std::distance(d_vertices.begin(), end_iter), handle.get_stream());
-    }
-
+    // destinations may include the source and vertices not reached by bfs
     raft::random::RngState rng_state(0);
     auto d_destinations = cugraph::select_random_vertices(
       handle,
       rng_state,
       graph_view,
-      std::make_optional(raft::device_span<vertex_t const>{d_vertices.data(), d_vertices.size()}),
-      std::min(extract_bfs_paths_usecase.num_paths_to_check, d_vertices.size()),
+      std::optional<raft::device_span<vertex_t const>>{std::nullopt},
+      extract_bfs_paths_usecase.num_paths_to_check,
       false,
       false);
 
@@ -183,6 +167,7 @@ class Tests_ExtractBfsPaths
       //
       for (size_t i = 0; i < h_destinations.size(); ++i) {
         vertex_t current_vertex = h_destinations[i];
+        if (h_distances[current_vertex] == std::numeric_limits<vertex_t>::max()) { continue; }
 
         while (current_vertex != invalid_vertex) {
           h_reference_paths[max_path_length * i + h_distances[current_vertex]] = current_vertex;

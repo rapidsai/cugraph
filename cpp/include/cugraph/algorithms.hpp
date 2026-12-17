@@ -1387,6 +1387,8 @@ vertex_property_t<vertex_t, vertex_t> topological_sort_level(
  *       the paths as a dense matrix in the vector and the maximum path length.
  *       Unused elements in the paths will be set to invalid_vertex_id (-1 for a signed
  *       vertex_t, std::numeric_limits<vertex_t>::max() for an unsigned vertex_t type).
+ *       Destinations not reached by bfs have every element of their path set to
+ *       invalid_vertex_id.
  */
 template <typename vertex_t, typename edge_t, bool multi_gpu>
 std::tuple<rmm::device_uvector<vertex_t>, vertex_t> extract_bfs_paths(
@@ -1428,6 +1430,8 @@ std::tuple<rmm::device_uvector<vertex_t>, vertex_t> extract_bfs_paths(
  *       the paths as a dense matrix in the vector and the maximum path length.
  *       Unused elements in the paths will be set to invalid_vertex_id (-1 for a signed
  *       vertex_t, std::numeric_limits<vertex_t>::max() for an unsigned vertex_t type).
+ *       Destinations not reached by bfs have every element of their path set to
+ *       invalid_vertex_id.
  */
 template <typename vertex_t, typename edge_t, bool multi_gpu>
 std::tuple<rmm::device_uvector<vertex_t>, vertex_t> extract_bfs_paths(
