@@ -153,7 +153,8 @@ typedef struct {
  * This function extracts paths from the BFS or SSSP output.  BFS and SSSP output
  * distances and predecessors.  The path from a vertex v back to the original
  * source vertex can be extracted by recursively looking up the predecessor
- * vertex until you arrive back at the original source vertex.
+ * vertex until you arrive back at the original source vertex.  Destinations that were
+ * not reached have every element of their path set to -1.
  *
  * @param [in]  handle       Handle for accessing resources
  * @param [in]  graph        Pointer to graph.  NOTE: Graph might be modified if the storage
