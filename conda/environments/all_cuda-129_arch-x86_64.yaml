@@ -65,4 +65,4 @@ dependencies:
 - sphinx-markdown-tables
 - sphinxcontrib-websupport
 - ucxx==0.54.*,>=0.0.0a0
-name: bug-cugraph
+name: all_cuda-129_arch-x86_64
