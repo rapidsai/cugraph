@@ -259,7 +259,6 @@ int test_bfs_with_extract_paths_invalid_destination()
     p_handle, p_graph, p_sources_view, FALSE, 10, TRUE, TRUE, &p_paths_result, &ret_error);
   TEST_ASSERT(test_ret_value, ret_code == CUGRAPH_SUCCESS, "cugraph_bfs failed.");
 
-  // 99 is not a vertex of the graph, so extract_paths must fail rather than return a path
   ret_code = cugraph_extract_paths(p_handle,
                                    p_graph,
                                    p_sources_view,

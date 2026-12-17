@@ -37,8 +37,6 @@
 #include <thrust/transform.h>
 #include <thrust/transform_reduce.h>
 
-#include <limits>
-
 namespace cugraph {
 
 namespace detail {
