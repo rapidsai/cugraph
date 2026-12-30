@@ -226,6 +226,7 @@ class Tests_Symmetrize
                                 std::move(graph),
                                 std::move(edge_weights),
                                 std::move(d_renumber_map_labels),
+                                renumber,
                                 symmetrize_usecase.reciprocal);
 
     if (cugraph::test::g_perf) {

@@ -42,7 +42,8 @@ set(CUGRAPH_COMPILE_RAFT_LIB ON)
 
 add_subdirectory(../../cpp cugraph-cpp)
 
-# assumes libcugraph.so is installed 2 levels deep, e.g. site-packages/libcugraph/lib64/libcugraph.so
+# assumes the libraries are installed 2 levels deep, e.g.
+# site-packages/libcugraph/lib64/libcugraph_core.so
 if(CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL 13.0)
   # starting with CTK 13 wheels, all libraries are grouped in this 'nvidia/cu13/lib' directory
   set(rpaths "$ORIGIN" "$ORIGIN/../../nvidia/cu13/lib")
@@ -57,28 +58,10 @@ else()
   )
 endif()
 
-set_property(
-  TARGET cugraph
-  PROPERTY INSTALL_RPATH ${rpaths}
-  APPEND
-)
-set_property(
-  TARGET cugraph_common
-  PROPERTY INSTALL_RPATH ${rpaths}
-  APPEND
-)
-set_property(
-  TARGET cugraph_mg
-  PROPERTY INSTALL_RPATH ${rpaths}
-  APPEND
-)
-set_property(
-  TARGET cugraph_mtmg
-  PROPERTY INSTALL_RPATH ${rpaths}
-  APPEND
-)
-set_property(
-  TARGET cugraph_c
-  PROPERTY INSTALL_RPATH ${rpaths}
-  APPEND
-)
+foreach(cugraph_lib IN ITEMS cugraph_core cugraph_algorithms cugraph_sampling cugraph_c)
+  set_property(
+    TARGET ${cugraph_lib}
+    PROPERTY INSTALL_RPATH ${rpaths}
+    APPEND
+  )
+endforeach()

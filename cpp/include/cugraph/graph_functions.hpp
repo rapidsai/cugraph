@@ -905,15 +905,18 @@ symmetrize_graph(raft::handle_t const& handle,
  * handles to various CUDA libraries) to run graph algorithms.
  * @param graph Graph object to be symmetrized.
  * @param edge_weights Optional owning object holding edge weights for @p graph.
- * @param renumber_map Renumber map to recover the original vertex IDs from the renumbered vertex
- * IDs (stored in a vertex_property_t). This should be valid if multi-GPU.
+ * @param renumber_map Optional renumber map (stored in a vertex_property_t) to recover the original
+ * vertex IDs from @p graph's vertex IDs. If provided, the new graph is created from the edges in
+ * the original vertex IDs; otherwise, from the edges in @p graph's vertex IDs.
+ * @param renumber Flag indicating whether to renumber vertices of the new graph or not (must be
+ * true if @p multi_gpu is true). If @p renumber is false and @p renumber_map is provided, the
+ * original vertex IDs should be consecutive integers starting from 0.
  * @param reciprocal If true, an edge is kept only when the reversed edge also exists. If false,
  * keep (and symmetrize) all the edges that appear only in one direction.
  * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
  * @return Return a symmetrized graph, an owning object holding edge weights (if @p
  * edge_weights.has_value() is true) and a new renumber map (stored in a vertex_property_t, to
- * recover the original vertex IDs, if
- * @p renumber_map.has_value() is true).
+ * recover the vertex IDs used in creating the new graph, if @p renumber is true).
  */
 template <typename vertex_t,
           typename edge_t,
@@ -927,6 +930,52 @@ symmetrize_graph(raft::handle_t const& handle,
                  graph_t<vertex_t, edge_t, store_transposed, multi_gpu>&& graph,
                  std::optional<edge_property_t<edge_t, weight_t>>&& edge_weights,
                  std::optional<vertex_property_t<vertex_t, vertex_t>>&& renumber_map,
+                 bool renumber,
+                 bool reciprocal         = false,
+                 bool do_expensive_check = false);
+
+/**
+ * @ingroup graph_functions_cpp
+ * @brief Create a symmetrized graph of the input graph.
+ *
+ * @tparam vertex_t Type of vertex identifiers. Needs to be an integral type.
+ * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
+ * @tparam weight_t Type of edge weights. Needs to be a floating point type.
+ * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
+ * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
+ * or multi-GPU (true).
+ * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Graph view object of the input graph to be symmetrized.
+ * @param edge_weight_view Optional view object holding edge weights for @p graph_view.
+ * @param renumber_map Optional view object holding the renumber map (for the local vertex
+ * partition range) to recover the original vertex IDs from @p graph_view's vertex IDs. If
+ * provided, the new graph is created from the edges in the original vertex IDs; otherwise, from
+ * the edges in @p graph_view's vertex IDs.
+ * @param renumber Flag indicating whether to renumber vertices of the new graph or not (must be
+ * true if @p multi_gpu is true). If @p renumber is false and @p renumber_map is provided, the
+ * original vertex IDs should be consecutive integers starting from 0.
+ * @param reciprocal If true, an edge is kept only when the reversed edge also exists. If false,
+ * keep (and symmetrize) all the edges that appear only in one direction.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return Return a symmetrized graph, an owning object holding edge weights (if @p
+ * edge_weight_view.has_value() is true) and a new renumber map (stored in a vertex_property_t, to
+ * recover the vertex IDs used in creating the new graph, if @p renumber is true).
+ */
+template <typename vertex_t,
+          typename edge_t,
+          typename weight_t,
+          bool store_transposed,
+          bool multi_gpu>
+std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu>,
+           std::optional<edge_property_t<edge_t, weight_t>>,
+           std::optional<vertex_property_t<vertex_t, vertex_t>>>
+symmetrize_graph(raft::handle_t const& handle,
+                 graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+                 std::optional<edge_property_view_t<edge_t, weight_t const*>> edge_weight_view,
+                 std::optional<vertex_property_view_t<vertex_t, vertex_t const*>> renumber_map,
+                 bool renumber,
                  bool reciprocal         = false,
                  bool do_expensive_check = false);
 
@@ -984,13 +1033,16 @@ transpose_graph(raft::handle_t const& handle,
  * handles to various CUDA libraries) to run graph algorithms.
  * @param graph Graph object to be transposed.
  * @param edge_weights Optional owning object holding edge weights for @p graph.
- * @param renumber_map Renumber map to recover the original vertex IDs from the renumbered vertex
- * IDs (stored in a vertex_property_t). This should be valid if multi-GPU.
+ * @param renumber_map Optional renumber map (stored in a vertex_property_t) to recover the original
+ * vertex IDs from @p graph's vertex IDs. If provided, the new graph is created from the edges in
+ * the original vertex IDs; otherwise, from the edges in @p graph's vertex IDs.
+ * @param renumber Flag indicating whether to renumber vertices of the new graph or not (must be
+ * true if @p multi_gpu is true). If @p renumber is false and @p renumber_map is provided, the
+ * original vertex IDs should be consecutive integers starting from 0.
  * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
  * @return Return a transposed graph, an owning object holding edge weights (if @p
  * edge_weights.has_value() is true) and a new renumber map (stored in a vertex_property_t, to
- * recover the original vertex IDs, if
- * @p renumber_map.has_value() is true).
+ * recover the vertex IDs used in creating the new graph, if @p renumber is true).
  */
 template <typename vertex_t,
           typename edge_t,
@@ -1004,6 +1056,49 @@ transpose_graph(raft::handle_t const& handle,
                 graph_t<vertex_t, edge_t, store_transposed, multi_gpu>&& graph,
                 std::optional<edge_property_t<edge_t, weight_t>>&& edge_weights,
                 std::optional<vertex_property_t<vertex_t, vertex_t>>&& renumber_map,
+                bool renumber,
+                bool do_expensive_check = false);
+
+/**
+ * @ingroup graph_functions_cpp
+ * @brief Create a transposed graph of the input graph.
+ *
+ * @tparam vertex_t Type of vertex identifiers. Needs to be an integral type.
+ * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
+ * @tparam weight_t Type of edge weights. Needs to be a floating point type.
+ * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
+ * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
+ * or multi-GPU (true).
+ * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Graph view object of the input graph to be transposed.
+ * @param edge_weight_view Optional view object holding edge weights for @p graph_view.
+ * @param renumber_map Optional view object holding the renumber map (for the local vertex
+ * partition range) to recover the original vertex IDs from @p graph_view's vertex IDs. If
+ * provided, the new graph is created from the edges in the original vertex IDs; otherwise, from
+ * the edges in @p graph_view's vertex IDs.
+ * @param renumber Flag indicating whether to renumber vertices of the new graph or not (must be
+ * true if @p multi_gpu is true). If @p renumber is false and @p renumber_map is provided, the
+ * original vertex IDs should be consecutive integers starting from 0.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return Return a transposed graph, an owning object holding edge weights (if @p
+ * edge_weight_view.has_value() is true) and a new renumber map (stored in a vertex_property_t, to
+ * recover the vertex IDs used in creating the new graph, if @p renumber is true).
+ */
+template <typename vertex_t,
+          typename edge_t,
+          typename weight_t,
+          bool store_transposed,
+          bool multi_gpu>
+std::tuple<graph_t<vertex_t, edge_t, store_transposed, multi_gpu>,
+           std::optional<edge_property_t<edge_t, weight_t>>,
+           std::optional<vertex_property_t<vertex_t, vertex_t>>>
+transpose_graph(raft::handle_t const& handle,
+                graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+                std::optional<edge_property_view_t<edge_t, weight_t const*>> edge_weight_view,
+                std::optional<vertex_property_view_t<vertex_t, vertex_t const*>> renumber_map,
+                bool renumber,
                 bool do_expensive_check = false);
 
 /**
@@ -1067,14 +1162,16 @@ transpose_graph_storage(raft::handle_t const& handle,
  * handles to various CUDA libraries) to run graph algorithms.
  * @param graph Graph object to transpose its storage format.
  * @param edge_weights Optional owning object holding edge weights for @p graph.
- * @param renumber_map Renumber map to recover the original vertex IDs from the renumbered vertex
- * IDs (stored in a vertex_property_t). This should be valid if multi-GPU.
+ * @param renumber_map Optional renumber map (stored in a vertex_property_t) to recover the original
+ * vertex IDs from @p graph's vertex IDs. If provided, the new graph is created from the edges in
+ * the original vertex IDs; otherwise, from the edges in @p graph's vertex IDs.
+ * @param renumber Flag indicating whether to renumber vertices of the new graph or not (must be
+ * true if @p multi_gpu is true). If @p renumber is false and @p renumber_map is provided, the
+ * original vertex IDs should be consecutive integers starting from 0.
  * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
- * @return std::tuple<graph_t<vertex_t, edge_t, weight_t, !store_transposed, multi_gpu>,
  * @return Return a storage transposed graph, an owning object holding edge weights (if @p
  * edge_weights.has_value() is true) and a new renumber map (stored in a vertex_property_t, to
- * recover the original vertex IDs, if
- * @p renumber_map.has_value() is true).
+ * recover the vertex IDs used in creating the new graph, if @p renumber is true).
  */
 template <typename vertex_t,
           typename edge_t,
@@ -1088,7 +1185,55 @@ transpose_graph_storage(raft::handle_t const& handle,
                         graph_t<vertex_t, edge_t, store_transposed, multi_gpu>&& graph,
                         std::optional<edge_property_t<edge_t, weight_t>>&& edge_weights,
                         std::optional<vertex_property_t<vertex_t, vertex_t>>&& renumber_map,
+                        bool renumber,
                         bool do_expensive_check = false);
+
+/**
+ * @ingroup graph_functions_cpp
+ * @brief Create a graph with the transposed storage format (no change in an actual graph
+ * topology) of the input graph.
+ *
+ * In SG, convert between CSR and CSC. In multi-GPU, currently convert between CSR + DCSR hybrid
+ * and CSC + DCSC hybrid (but the internal representation in multi-GPU is subject to change).
+ *
+ * @tparam vertex_t Type of vertex identifiers. Needs to be an integral type.
+ * @tparam edge_t Type of edge identifiers. Needs to be an integral type.
+ * @tparam weight_t Type of edge weights. Needs to be a floating point type.
+ * @tparam store_transposed Flag indicating whether to use sources (if false) or destinations (if
+ * true) as major indices in storing edges using a 2D sparse matrix.
+ * @tparam multi_gpu Flag indicating whether template instantiation should target single-GPU (false)
+ * or multi-GPU (true).
+ * @param handle RAFT handle object to encapsulate resources (e.g. CUDA stream, communicator, and
+ * handles to various CUDA libraries) to run graph algorithms.
+ * @param graph_view Graph view object of the input graph to transpose its storage format.
+ * @param edge_weight_view Optional view object holding edge weights for @p graph_view.
+ * @param renumber_map Optional view object holding the renumber map (for the local vertex
+ * partition range) to recover the original vertex IDs from @p graph_view's vertex IDs. If
+ * provided, the new graph is created from the edges in the original vertex IDs; otherwise, from
+ * the edges in @p graph_view's vertex IDs.
+ * @param renumber Flag indicating whether to renumber vertices of the new graph or not (must be
+ * true if @p multi_gpu is true). If @p renumber is false and @p renumber_map is provided, the
+ * original vertex IDs should be consecutive integers starting from 0.
+ * @param do_expensive_check A flag to run expensive checks for input arguments (if set to `true`).
+ * @return Return a storage transposed graph, an owning object holding edge weights (if @p
+ * edge_weight_view.has_value() is true) and a new renumber map (stored in a vertex_property_t, to
+ * recover the vertex IDs used in creating the new graph, if @p renumber is true).
+ */
+template <typename vertex_t,
+          typename edge_t,
+          typename weight_t,
+          bool store_transposed,
+          bool multi_gpu>
+std::tuple<graph_t<vertex_t, edge_t, !store_transposed, multi_gpu>,
+           std::optional<edge_property_t<edge_t, weight_t>>,
+           std::optional<vertex_property_t<vertex_t, vertex_t>>>
+transpose_graph_storage(
+  raft::handle_t const& handle,
+  graph_view_t<vertex_t, edge_t, store_transposed, multi_gpu> const& graph_view,
+  std::optional<edge_property_view_t<edge_t, weight_t const*>> edge_weight_view,
+  std::optional<vertex_property_view_t<vertex_t, vertex_t const*>> renumber_map,
+  bool renumber,
+  bool do_expensive_check = false);
 
 /**
  * @ingroup graph_functions_cpp

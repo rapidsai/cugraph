@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2025-2026, NVIDIA CORPORATION.
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 
@@ -32,10 +32,10 @@ def _load_wheel_installation(soname: str):
 
 
 def load_library():
-    """Dynamically load libcugraph.so and its dependencies"""
+    """Dynamically load the libcugraph libraries and their dependencies"""
     try:
-        # These libraries must be loaded before libcugraph because libcugraph references
-        # their symbols
+        # These libraries must be loaded before the libcugraph libraries because they
+        # reference their symbols
         import librmm
         import libraft
         import libcuvs
@@ -54,7 +54,12 @@ def load_library():
     )
 
     libs_to_return = []
-    for soname in ["libcugraph.so", "libcugraph_mg.so", "libcugraph_c.so"]:
+    for soname in [
+        "libcugraph_core.so",
+        "libcugraph_algorithms.so",
+        "libcugraph_sampling.so",
+        "libcugraph_c.so",
+    ]:
         libcugraph_lib = None
         if prefer_system_installation:
             # Prefer a system library if one is present to

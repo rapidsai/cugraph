@@ -89,8 +89,11 @@ class Tests_TransposeStorage
     std::optional<cugraph::edge_property_t<edge_t, weight_t>> storage_transposed_edge_weights{
       std::nullopt};
     std::tie(storage_transposed_graph, storage_transposed_edge_weights, d_renumber_map_labels) =
-      transpose_graph_storage(
-        handle, std::move(graph), std::move(edge_weights), std::move(d_renumber_map_labels));
+      transpose_graph_storage(handle,
+                              std::move(graph),
+                              std::move(edge_weights),
+                              std::move(d_renumber_map_labels),
+                              renumber);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement

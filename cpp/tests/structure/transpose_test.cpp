@@ -85,8 +85,12 @@ class Tests_Transpose
       hr_timer.start("Transpose");
     }
 
-    std::tie(graph, edge_weights, d_renumber_map_labels) = transpose_graph(
-      handle, std::move(graph), std::move(edge_weights), std::move(d_renumber_map_labels));
+    std::tie(graph, edge_weights, d_renumber_map_labels) =
+      transpose_graph(handle,
+                      std::move(graph),
+                      std::move(edge_weights),
+                      std::move(d_renumber_map_labels),
+                      renumber);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement

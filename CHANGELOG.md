@@ -1,3 +1,56 @@
+# cugraph 26.12.00 (9 Dec 2026)
+
+### 🚨 Breaking Changes
+* Remove numba dependency by @bdice in https://github.com/rapidsai/cugraph/pull/5750
+### 🐛 Bug Fixes
+* MG strongly connected components bug fix. by @seunghwak in https://github.com/rapidsai/cugraph/pull/5677
+* Fix SSSP golden-result lookups that failed under pytest-xdist by @ChuckHastings in https://github.com/rapidsai/cugraph/pull/5681
+* Use cuda::device_buffer null masks when constructing cudf columns in cugraph_etl by @bdice in https://github.com/rapidsai/cugraph/pull/5686
+* Update cugraph_etl to create columns and data in the specified data type by @ChuckHastings in https://github.com/rapidsai/cugraph/pull/5694
+* Adjust dependencies to fix the cuda bindings failure by @ChuckHastings in https://github.com/rapidsai/cugraph/pull/5739
+* Avoid CMake 4.5 CUDA target export incompatibility by @vyasr in https://github.com/rapidsai/cugraph/pull/5743
+### 📖 Documentation
+### 🛠️ Improvements
+* Manual forward-merge release/26.10 into main by @msarahan in https://github.com/rapidsai/cugraph/pull/5658
+* Update pip devcontainers to UCX 1.21 by @bdice in https://github.com/rapidsai/cugraph/pull/5657
+* docs-build: switch to RTX Pro 6000 by @jameslamb in https://github.com/rapidsai/cugraph/pull/5662
+* bump cuda-bindings floors to 12.9.3 (CUDA 12) and 13.0.2 (CUDA 13) by @jameslamb in https://github.com/rapidsai/cugraph/pull/5666
+* Refactor Python test to improve performance by @BradReesWork in https://github.com/rapidsai/cugraph/pull/5627
+* CI: Use isolated build for all wheel packages by @robertmaynard in https://github.com/rapidsai/cugraph/pull/5653
+* CI: Migrate custom jobs to RTX PRO 6000 by @bdice in https://github.com/rapidsai/cugraph/pull/5647
+* Update Centrality Notebooks and adding PLC example by @BradReesWork in https://github.com/rapidsai/cugraph/pull/5623
+* Use new `verify-dependencies` hook from pre-commit-hooks by @KyleFromNVIDIA in https://github.com/rapidsai/cugraph/pull/5670
+* Update segment related device functors by @seunghwak in https://github.com/rapidsai/cugraph/pull/5680
+* C++ simple_cycles  by @seunghwak in https://github.com/rapidsai/cugraph/pull/5644
+* Add download=true to reduce number of retries in CI by @ChuckHastings in https://github.com/rapidsai/cugraph/pull/5683
+* Update PLC Graph objects to eliminate unnecessary dangling pointers by @ChuckHastings in https://github.com/rapidsai/cugraph/pull/5676
+* Update Doxygen to 1.18.0 by @vuule in https://github.com/rapidsai/cugraph/pull/5678
+* Fix edge betweenness scaling for sampled sources by @sauravsingla in https://github.com/rapidsai/cugraph/pull/5679
+* Replace CUB umbrella header with specific includes by @bdice in https://github.com/rapidsai/cugraph/pull/5689
+* Add C API for simple cycles by @ChuckHastings in https://github.com/rapidsai/cugraph/pull/5669
+* ci: use proxy cache for pypi.anaconda.org, remove pip indices from dependencies.yaml by @jameslamb in https://github.com/rapidsai/cugraph/pull/5696
+* Heterogeneous temporal sampling fixes by @ChuckHastings in https://github.com/rapidsai/cugraph/pull/5691
+* Replace cuco hashers with cuda::hash by @PointKernel in https://github.com/rapidsai/cugraph/pull/5693
+* Fix unweighted MST test not accepting valid MSTs by @alexfallin in https://github.com/rapidsai/cugraph/pull/5702
+* Drop Python 3.11 support by @jameslamb in https://github.com/rapidsai/cugraph/pull/5700
+* Upgrade conda builds to latest rattler-build by @vyasr in https://github.com/rapidsai/cugraph/pull/5705
+* Remove temporary rattler-build installer by @vyasr in https://github.com/rapidsai/cugraph/pull/5708
+* Addressing doc changes from rapidsai/cugraph-docs#230 by @BradReesWork in https://github.com/rapidsai/cugraph/pull/5684
+* Use new `constraints` type from DFG by @KyleFromNVIDIA in https://github.com/rapidsai/cugraph/pull/5706
+* Remove `constraints` argument from `rapids-generate-pip-constraints` by @KyleFromNVIDIA in https://github.com/rapidsai/cugraph/pull/5725
+* Remove CI telemetry setup and reporting by @msarahan in https://github.com/rapidsai/cugraph/pull/5711
+* work around pytest-benchmark failures by @jameslamb in https://github.com/rapidsai/cugraph/pull/5728
+* Build and test with CUDA 13.4.3 by @jameslamb in https://github.com/rapidsai/cugraph/pull/5727
+* ci: Revert matrix_type overrides in for CUDA 13.4 by @jameslamb in https://github.com/rapidsai/cugraph/pull/5730
+* refactor(deps): remove unused `aiohttp` dependency by @gforsyth in https://github.com/rapidsai/cugraph/pull/5735
+* Seed pre-commit cache from main builds by @bdice in https://github.com/rapidsai/cugraph/pull/5688
+* Update pip devcontainers to UCX 1.21.1 by @jameslamb in https://github.com/rapidsai/cugraph/pull/5747
+
+## New Contributors
+* @vuule made their first contribution in https://github.com/rapidsai/cugraph/pull/5678
+
+**Full Changelog**: https://github.com/rapidsai/cugraph/compare/v26.12.00a...release/26.12
+
 # cugraph 26.10.00 (7 Oct 2026)
 
 ### 🚨 Breaking Changes

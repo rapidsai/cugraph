@@ -101,6 +101,7 @@ class Tests_MGSymmetrize
                                 std::move(mg_graph),
                                 std::move(mg_edge_weights),
                                 std::move(mg_renumber_map),
+                                true,
                                 symmetrize_usecase.reciprocal);
 
     if (cugraph::test::g_perf) {
@@ -151,6 +152,7 @@ class Tests_MGSymmetrize
           std::move(sg_graph),
           std::move(sg_edge_weights),
           std::optional<cugraph::vertex_property_t<vertex_t, vertex_t>>{std::nullopt},
+          false,
           symmetrize_usecase.reciprocal);
         ASSERT_FALSE(d_sg_renumber_map_labels.has_value());
 

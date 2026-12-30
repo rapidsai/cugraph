@@ -95,7 +95,7 @@ class Tests_MGTranspose
     }
 
     std::tie(mg_graph, mg_edge_weights, mg_renumber_map) = cugraph::transpose_graph(
-      *handle_, std::move(mg_graph), std::move(mg_edge_weights), std::move(mg_renumber_map));
+      *handle_, std::move(mg_graph), std::move(mg_edge_weights), std::move(mg_renumber_map), true);
 
     if (cugraph::test::g_perf) {
       RAFT_CUDA_TRY(cudaDeviceSynchronize());  // for consistent performance measurement
@@ -143,7 +143,8 @@ class Tests_MGTranspose
           *handle_,
           std::move(sg_graph),
           std::move(sg_edge_weights),
-          std::optional<cugraph::vertex_property_t<vertex_t, vertex_t>>{std::nullopt});
+          std::optional<cugraph::vertex_property_t<vertex_t, vertex_t>>{std::nullopt},
+          false);
 
         // 4-4. decompress SG results
         rmm::device_uvector<vertex_t> d_sg_srcs(0, handle_->get_stream());

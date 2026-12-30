@@ -140,16 +140,6 @@ endif()
 # Always include cuVS for spectral clustering enhancements
 include(cmake/thirdparty/get_cuvs.cmake)
 
-if (BUILD_CUGRAPH_MTMG_TESTS)
-    if(NOT TARGET ucx::ucp)
-        find_package(ucx REQUIRED)
-    endif()
-
-    if(NOT TARGET ucxx::ucxx)
-        find_package(ucxx REQUIRED)
-    endif()
-endif()
-
 if(BUILD_TESTS)
   include(${rapids-cmake-dir}/cpm/gtest.cmake)
   rapids_cpm_gtest(BUILD_STATIC)
@@ -162,11 +152,11 @@ endif()
 #       since ninja will run them in parallel in this order,
 #       which should give us a better parallel schedule.
 
-set(CUGRAPH_COMMON_UTILITY_SOURCES
-    src/detail/utility_wrappers_32_common.cu
-    src/detail/utility_wrappers_64_common.cu
-    src/detail/permute_range_common_v32.cu
-    src/detail/permute_range_common_v64.cu
+set(CUGRAPH_CORE_SOURCES
+    src/detail/utility_wrappers_32.cu
+    src/detail/utility_wrappers_64.cu
+    src/detail/permute_range_v32.cu
+    src/detail/permute_range_v64.cu
     src/utilities/arithmetic_variant_types.cpp
     src/utilities/mask_utils.cu
     src/utilities/partition_scatter_map_wrappers.cu
@@ -178,77 +168,19 @@ set(CUGRAPH_COMMON_UTILITY_SOURCES
     src/utilities/thrust_wrappers/sequence.cu
     src/utilities/thrust_wrappers/sort.cu
     src/utilities/thrust_wrappers/unique.cu
-)
-
-set(CUGRAPH_COMMON_DISTRIBUTED_SOURCES
-    src/detail/device_comm_wrapper_common_v32_e32.cu
-    src/detail/device_comm_wrapper_common_v64_e64.cu
-    src/utilities/shuffle_properties_common.cu
-    src/utilities/shuffle_vertices_common_v32.cu
-    src/utilities/shuffle_vertices_common_v64.cu
-    src/utilities/shuffle_vertex_pairs_common_v32_e32.cu
-    src/utilities/shuffle_vertex_pairs_common_v64_e64.cu
-)
-
-set(CUGRAPH_COMMON_SAMPLING_SOURCES
-    src/sampling/detail/sample_outgoing_edges_common_v64_e64.cu
-    src/sampling/detail/sample_outgoing_edges_common_v32_e32.cu
-    src/sampling/detail/gather_one_hop_common_v32_e32.cu
-    src/sampling/detail/gather_one_hop_common_v64_e64.cu
-    src/sampling/detail/gather_sampled_properties_common_v32_e32.cu
-    src/sampling/detail/gather_sampled_properties_common_v64_e64.cu
-    src/sampling/detail/update_visited_utils_common_v32_e32.cu
-    src/sampling/detail/update_visited_utils_common_v64_e64.cu
-    src/sampling/detail/deduplicate_edges_by_minor_common_v32_e32.cu
-    src/sampling/detail/deduplicate_edges_by_minor_common_v64_e64.cu
-    src/sampling/detail/shuffle_and_organize_output_common.cu
-    src/sampling/detail/remove_visited_vertices_from_frontier_common_v32_e32.cu
-    src/sampling/detail/remove_visited_vertices_from_frontier_common_v64_e64.cu
-)
-
-set(CUGRAPH_COMMON_STRUCTURE_SOURCES
-    src/structure/renumber_utils_common_v64_e64.cu
-    src/structure/renumber_utils_common_v32_e32.cu
-    src/structure/edge_partition_device_view_mask_degrees_common_v32_e32.cu
-    src/structure/edge_partition_device_view_mask_degrees_common_v64_e64.cu
-)
-
-set(CUGRAPH_COMMON_SOURCES
-    ${CUGRAPH_COMMON_UTILITY_SOURCES}
-    ${CUGRAPH_COMMON_DISTRIBUTED_SOURCES}
-    ${CUGRAPH_COMMON_SAMPLING_SOURCES}
-    ${CUGRAPH_COMMON_STRUCTURE_SOURCES}
-)
-
-set(CUGRAPH_MTMG_SOURCES
-    src/mtmg/vertex_result_sg_v32_e32.cu
-    src/mtmg/vertex_result_sg_v64_e64.cu
-    src/mtmg/vertex_pairs_result_sg_v32_e32.cu
-    src/mtmg/vertex_pairs_result_sg_v64_e64.cu
-    src/mtmg/vertex_result_mg_v32_e32.cu
-    src/mtmg/vertex_result_mg_v64_e64.cu
-    src/mtmg/vertex_pairs_result_mg_v32_e32.cu
-    src/mtmg/vertex_pairs_result_mg_v64_e64.cu
-)
-
-set(CUGRAPH_SG_SOURCES
-    src/sampling/temporal_sampling_sg_v32_e32.cu
-    src/sampling/temporal_sampling_sg_v64_e64.cu
+    src/detail/device_comm_wrapper_v32_e32.cu
+    src/detail/device_comm_wrapper_v64_e64.cu
+    src/utilities/shuffle_properties.cu
+    src/utilities/shuffle_vertices_v32.cu
+    src/utilities/shuffle_vertices_v64.cu
+    src/utilities/shuffle_vertex_pairs_v32_e32.cu
+    src/utilities/shuffle_vertex_pairs_v64_e64.cu
+    src/structure/graph_view_mg_v64_e64.cu
+    src/structure/graph_view_mg_v32_e32.cu
     src/utilities/validation_checks_sg_v32_e32.cu
     src/utilities/validation_checks_sg_v64_e64.cu
     src/detail/collect_local_vertex_values_sg_v32_e32.cu
     src/detail/collect_local_vertex_values_sg_v64_e64.cu
-    src/sampling/detail/conversion_utilities_sg.cu
-    src/community/detail/common_methods_sg_v64_e64.cu
-    src/community/detail/common_methods_sg_v32_e32.cu
-    src/community/detail/refine_sg_v64_e64.cu
-    src/community/detail/refine_sg_v32_e32.cu
-    src/community/detail/decision_graph_mis_sg_v64_e64.cu
-    src/community/detail/decision_graph_mis_sg_v32_e32.cu
-    src/community/edge_triangle_count_sg_v64_e64.cu
-    src/community/edge_triangle_count_sg_v32_e32.cu
-    src/community/detail/maximal_independent_moves_sg_v64_e64.cu
-    src/community/detail/maximal_independent_moves_sg_v32_e32.cu
     src/structure/remove_self_loops_sg_v32_e32.cu
     src/structure/remove_self_loops_sg_v64_e64.cu
     src/structure/remove_multi_edges_sg_v32_e32.cu
@@ -256,52 +188,7 @@ set(CUGRAPH_SG_SOURCES
     src/utilities/path_retrieval_sg_v32_e32.cu
     src/utilities/path_retrieval_sg_v64_e64.cu
     src/structure/legacy/graph.cu
-    src/linear_assignment/legacy/hungarian.cu
-    src/link_prediction/detail/similarity_sg_v32_e32.cu
-    src/link_prediction/detail/similarity_sg_v64_e64.cu
-    src/link_prediction/jaccard_sg_v64_e64.cu
-    src/link_prediction/jaccard_sg_v32_e32.cu
-    src/link_prediction/sorensen_sg_v64_e64.cu
-    src/link_prediction/sorensen_sg_v32_e32.cu
-    src/link_prediction/overlap_sg_v64_e64.cu
-    src/link_prediction/overlap_sg_v32_e32.cu
-    src/link_prediction/cosine_sg_v64_e64.cu
-    src/link_prediction/cosine_sg_v32_e32.cu
-    src/layout/legacy/force_atlas2.cu
     src/converters/legacy/COOtoCSR.cu
-    src/community/legacy/spectral_clustering.cu
-    src/community/louvain_sg_v64_e64.cu
-    src/community/louvain_sg_v32_e32.cu
-    src/community/leiden_sg_v64_e64.cu
-    src/community/leiden_sg_v32_e32.cu
-    src/community/flatten_dendrogram_sg_v64_e64.cu
-    src/community/flatten_dendrogram_sg_v32_e32.cu
-    src/community/ecg_sg_v64_e64.cu
-    src/community/ecg_sg_v32_e32.cu
-    src/community/egonet_sg_v64_e64.cu
-    src/community/egonet_sg_v32_e32.cu
-    src/community/k_truss_sg_v64_e64.cu
-    src/community/k_truss_sg_v32_e32.cu
-    src/lookup/lookup_src_dst_sg_v32_e32.cu
-    src/lookup/lookup_src_dst_sg_v64_e64.cu
-    src/sampling/random_walks_sg_v64_e64.cu
-    src/sampling/random_walks_sg_v32_e32.cu
-    src/sampling/detail/prepare_next_frontier_sg_v64_e64.cu
-    src/sampling/detail/prepare_next_frontier_sg_v32_e32.cu
-    src/sampling/detail/check_edge_bias_values_sg_v64_e64.cu
-    src/sampling/detail/check_edge_bias_values_sg_v32_e32.cu
-    src/sampling/detail/sample_edges_sg_v64_e64.cu
-    src/sampling/detail/sample_edges_sg_v32_e32.cu
-    src/sampling/neighbor_sampling_sg_v32_e32.cu
-    src/sampling/neighbor_sampling_sg_v64_e64.cu
-    src/sampling/negative_sampling_sg_v32_e32.cu
-    src/sampling/negative_sampling_sg_v64_e64.cu
-    src/sampling/sampling_post_processing_sg_v64_e64.cu
-    src/sampling/sampling_post_processing_sg_v32_e32.cu
-    src/cores/core_number_sg_v64_e64.cu
-    src/cores/core_number_sg_v32_e32.cu
-    src/cores/k_core_sg_v64_e64.cu
-    src/cores/k_core_sg_v32_e32.cu
     src/generators/generate_rmat_edgelist_sg_v32_e32.cu
     src/generators/generate_rmat_edgelist_sg_v64_e64.cu
     src/generators/generate_bipartite_rmat_edgelist_sg_v32_e32.cu
@@ -340,6 +227,90 @@ set(CUGRAPH_SG_SOURCES
     src/structure/induced_subgraph_sg_v32_e32.cu
     src/structure/select_random_vertices_sg_v64_e64.cu
     src/structure/select_random_vertices_sg_v32_e32.cu
+    src/structure/create_graph_sg_v64_e64.cu
+    src/structure/create_graph_sg_v32_e32.cu
+    src/structure/symmetrize_edgelist_sg_v64_e64.cu
+    src/structure/symmetrize_edgelist_sg_v32_e32.cu
+    src/utilities/validation_checks_mg_v32_e32.cu
+    src/utilities/validation_checks_mg_v64_e64.cu
+    src/utilities/shuffle_local_edge_srcs_dsts_mg_v32.cu
+    src/utilities/shuffle_local_edge_srcs_dsts_mg_v64.cu
+    src/detail/collect_local_vertex_values_mg_v32_e32.cu
+    src/detail/collect_local_vertex_values_mg_v64_e64.cu
+    src/detail/groupby_and_count_mg_v32_e32.cu
+    src/detail/groupby_and_count_mg_v64_e64.cu
+    src/structure/edge_partition_device_view_mg_v64_e64.cu
+    src/structure/edge_partition_device_view_mg_v32_e32.cu
+    src/structure/graph_mg_v64_e64.cu
+    src/structure/graph_mg_v32_e32.cu
+    src/structure/decompress_to_edgelist_mg_v64_e64.cu
+    src/structure/decompress_to_edgelist_mg_v32_e32.cu
+    src/structure/symmetrize_graph_mg_v64_e64.cu
+    src/structure/symmetrize_graph_mg_v32_e32.cu
+    src/structure/transpose_graph_mg_v64_e64.cu
+    src/structure/transpose_graph_mg_v32_e32.cu
+    src/structure/transpose_graph_storage_mg_v64_e64.cu
+    src/structure/transpose_graph_storage_mg_v32_e32.cu
+    src/structure/coarsen_graph_mg_v64_e64.cu
+    src/structure/coarsen_graph_mg_v32_e32.cu
+    src/structure/graph_utils_mg_v64_e64.cu
+    src/structure/graph_utils_mg_v32_e32.cu
+    src/structure/renumber_edgelist_mg_v64_e64.cu
+    src/structure/renumber_edgelist_mg_v32_e32.cu
+    src/structure/renumber_utils_mg_v64_e64.cu
+    src/structure/renumber_utils_mg_v32_e32.cu
+    src/structure/relabel_mg_v64_e64.cu
+    src/structure/relabel_mg_v32_e32.cu
+    src/structure/induced_subgraph_mg_v64_e64.cu
+    src/structure/induced_subgraph_mg_v32_e32.cu
+    src/structure/select_random_vertices_mg_v64_e64.cu
+    src/structure/select_random_vertices_mg_v32_e32.cu
+    src/structure/create_graph_mg_v64_e64.cu
+    src/structure/create_graph_mg_v32_e32.cu
+    src/structure/symmetrize_edgelist_mg_v64_e64.cu
+    src/structure/symmetrize_edgelist_mg_v32_e32.cu
+)
+
+set(CUGRAPH_ALGORITHMS_SOURCES
+    src/community/detail/common_methods_sg_v64_e64.cu
+    src/community/detail/common_methods_sg_v32_e32.cu
+    src/community/detail/refine_sg_v64_e64.cu
+    src/community/detail/refine_sg_v32_e32.cu
+    src/community/detail/decision_graph_mis_sg_v64_e64.cu
+    src/community/detail/decision_graph_mis_sg_v32_e32.cu
+    src/community/edge_triangle_count_sg_v64_e64.cu
+    src/community/edge_triangle_count_sg_v32_e32.cu
+    src/community/detail/maximal_independent_moves_sg_v64_e64.cu
+    src/community/detail/maximal_independent_moves_sg_v32_e32.cu
+    src/linear_assignment/legacy/hungarian.cu
+    src/link_prediction/detail/similarity_sg_v32_e32.cu
+    src/link_prediction/detail/similarity_sg_v64_e64.cu
+    src/link_prediction/jaccard_sg_v64_e64.cu
+    src/link_prediction/jaccard_sg_v32_e32.cu
+    src/link_prediction/sorensen_sg_v64_e64.cu
+    src/link_prediction/sorensen_sg_v32_e32.cu
+    src/link_prediction/overlap_sg_v64_e64.cu
+    src/link_prediction/overlap_sg_v32_e32.cu
+    src/link_prediction/cosine_sg_v64_e64.cu
+    src/link_prediction/cosine_sg_v32_e32.cu
+    src/layout/legacy/force_atlas2.cu
+    src/community/legacy/spectral_clustering.cu
+    src/community/louvain_sg_v64_e64.cu
+    src/community/louvain_sg_v32_e32.cu
+    src/community/leiden_sg_v64_e64.cu
+    src/community/leiden_sg_v32_e32.cu
+    src/community/flatten_dendrogram_sg_v64_e64.cu
+    src/community/flatten_dendrogram_sg_v32_e32.cu
+    src/community/ecg_sg_v64_e64.cu
+    src/community/ecg_sg_v32_e32.cu
+    src/community/egonet_sg_v64_e64.cu
+    src/community/egonet_sg_v32_e32.cu
+    src/community/k_truss_sg_v64_e64.cu
+    src/community/k_truss_sg_v32_e32.cu
+    src/cores/core_number_sg_v64_e64.cu
+    src/cores/core_number_sg_v32_e32.cu
+    src/cores/k_core_sg_v64_e64.cu
+    src/cores/k_core_sg_v32_e32.cu
     src/traversal/extract_bfs_paths_sg_v64_e64.cu
     src/traversal/extract_bfs_paths_sg_v32_e32.cu
     src/traversal/bfs_sg_v64_e64.cu
@@ -371,31 +342,12 @@ set(CUGRAPH_SG_SOURCES
     src/components/mis_sg_v32_e32.cu
     src/components/vertex_coloring_sg_v64_e64.cu
     src/components/vertex_coloring_sg_v32_e32.cu
-    src/structure/create_graph_sg_v64_e64.cu
-    src/structure/create_graph_sg_v32_e32.cu
-    src/structure/symmetrize_edgelist_sg_v64_e64.cu
-    src/structure/symmetrize_edgelist_sg_v32_e32.cu
     src/community/triangle_count_sg_v64_e64.cu
     src/community/triangle_count_sg_v32_e32.cu
     src/community/approx_weighted_matching_sg_v64_e64.cu
     src/community/approx_weighted_matching_sg_v32_e32.cu
     src/traversal/k_hop_nbrs_sg_v64_e64.cu
     src/traversal/k_hop_nbrs_sg_v32_e32.cu
-)
-
-set(CUGRAPH_MG_SOURCES
-    src/sampling/temporal_sampling_mg_v32_e32.cu
-    src/sampling/temporal_sampling_mg_v64_e64.cu
-    src/utilities/validation_checks_mg_v32_e32.cu
-    src/utilities/validation_checks_mg_v64_e64.cu
-    src/utilities/shuffle_local_edge_srcs_dsts_mg_v32.cu
-    src/utilities/shuffle_local_edge_srcs_dsts_mg_v64.cu
-    src/detail/collect_local_vertex_values_mg_v32_e32.cu
-    src/detail/collect_local_vertex_values_mg_v64_e64.cu
-    src/detail/groupby_and_count_mg_v32_e32.cu
-    src/detail/groupby_and_count_mg_v64_e64.cu
-    src/sampling/random_walks_mg_v64_e64.cu
-    src/sampling/random_walks_mg_v32_e32.cu
     src/community/detail/common_methods_mg_v64_e64.cu
     src/community/detail/common_methods_mg_v32_e32.cu
     src/community/detail/refine_mg_v64_e64.cu
@@ -408,8 +360,6 @@ set(CUGRAPH_MG_SOURCES
     src/community/detail/maximal_independent_moves_mg_v32_e32.cu
     src/link_prediction/detail/similarity_mg_v32_e32.cu
     src/link_prediction/detail/similarity_mg_v64_e64.cu
-    src/structure/edge_partition_device_view_mg_v64_e64.cu
-    src/structure/edge_partition_device_view_mg_v32_e32.cu
     src/link_prediction/jaccard_mg_v64_e64.cu
     src/link_prediction/jaccard_mg_v32_e32.cu
     src/link_prediction/sorensen_mg_v64_e64.cu
@@ -430,48 +380,10 @@ set(CUGRAPH_MG_SOURCES
     src/community/egonet_mg_v32_e32.cu
     src/community/k_truss_mg_v64_e64.cu
     src/community/k_truss_mg_v32_e32.cu
-    src/lookup/lookup_src_dst_mg_v32_e32.cu
-    src/lookup/lookup_src_dst_mg_v64_e64.cu
-    src/sampling/detail/prepare_next_frontier_mg_v64_e64.cu
-    src/sampling/detail/prepare_next_frontier_mg_v32_e32.cu
-    src/sampling/detail/check_edge_bias_values_mg_v64_e64.cu
-    src/sampling/detail/check_edge_bias_values_mg_v32_e32.cu
-    src/sampling/detail/sample_edges_mg_v64_e64.cu
-    src/sampling/detail/sample_edges_mg_v32_e32.cu
-    src/sampling/neighbor_sampling_mg_v32_e32.cu
-    src/sampling/neighbor_sampling_mg_v64_e64.cu
-    src/sampling/negative_sampling_mg_v32_e32.cu
-    src/sampling/negative_sampling_mg_v64_e64.cu
     src/cores/core_number_mg_v64_e64.cu
     src/cores/core_number_mg_v32_e32.cu
     src/cores/k_core_mg_v64_e64.cu
     src/cores/k_core_mg_v32_e32.cu
-    src/structure/graph_mg_v64_e64.cu
-    src/structure/graph_mg_v32_e32.cu
-    src/structure/decompress_to_edgelist_mg_v64_e64.cu
-    src/structure/decompress_to_edgelist_mg_v32_e32.cu
-    src/structure/symmetrize_graph_mg_v64_e64.cu
-    src/structure/symmetrize_graph_mg_v32_e32.cu
-    src/structure/transpose_graph_mg_v64_e64.cu
-    src/structure/transpose_graph_mg_v32_e32.cu
-    src/structure/transpose_graph_storage_mg_v64_e64.cu
-    src/structure/transpose_graph_storage_mg_v32_e32.cu
-    src/structure/coarsen_graph_mg_v64_e64.cu
-    src/structure/coarsen_graph_mg_v32_e32.cu
-    src/structure/graph_view_mg_v64_e64.cu
-    src/structure/graph_view_mg_v32_e32.cu
-    src/structure/graph_utils_mg_v64_e64.cu
-    src/structure/graph_utils_mg_v32_e32.cu
-    src/structure/renumber_edgelist_mg_v64_e64.cu
-    src/structure/renumber_edgelist_mg_v32_e32.cu
-    src/structure/renumber_utils_mg_v64_e64.cu
-    src/structure/renumber_utils_mg_v32_e32.cu
-    src/structure/relabel_mg_v64_e64.cu
-    src/structure/relabel_mg_v32_e32.cu
-    src/structure/induced_subgraph_mg_v64_e64.cu
-    src/structure/induced_subgraph_mg_v32_e32.cu
-    src/structure/select_random_vertices_mg_v64_e64.cu
-    src/structure/select_random_vertices_mg_v32_e32.cu
     src/traversal/extract_bfs_paths_mg_v64_e64.cu
     src/traversal/extract_bfs_paths_mg_v32_e32.cu
     src/traversal/k_hop_nbrs_mg_v64_e64.cu
@@ -502,27 +414,79 @@ set(CUGRAPH_MG_SOURCES
     src/components/mis_mg_v32_e32.cu
     src/components/vertex_coloring_mg_v64_e64.cu
     src/components/vertex_coloring_mg_v32_e32.cu
-    src/structure/create_graph_mg_v64_e64.cu
-    src/structure/create_graph_mg_v32_e32.cu
-    src/structure/symmetrize_edgelist_mg_v64_e64.cu
-    src/structure/symmetrize_edgelist_mg_v32_e32.cu
     src/community/triangle_count_mg_v64_e64.cu
     src/community/triangle_count_mg_v32_e32.cu
     src/community/approx_weighted_matching_mg_v64_e64.cu
     src/community/approx_weighted_matching_mg_v32_e32.cu
 )
 
-add_library(cugraph ${CUGRAPH_SG_SOURCES})
+set(CUGRAPH_SAMPLING_SOURCES
+    src/sampling/detail/sample_outgoing_edges_v64_e64.cu
+    src/sampling/detail/sample_outgoing_edges_v32_e32.cu
+    src/sampling/detail/gather_one_hop_v32_e32.cu
+    src/sampling/detail/gather_one_hop_v64_e64.cu
+    src/sampling/detail/gather_sampled_properties_v32_e32.cu
+    src/sampling/detail/gather_sampled_properties_v64_e64.cu
+    src/sampling/detail/update_visited_utils_v32_e32.cu
+    src/sampling/detail/update_visited_utils_v64_e64.cu
+    src/sampling/detail/deduplicate_edges_by_minor_v32_e32.cu
+    src/sampling/detail/deduplicate_edges_by_minor_v64_e64.cu
+    src/sampling/detail/shuffle_and_organize_output.cu
+    src/sampling/detail/remove_visited_vertices_from_frontier_v32_e32.cu
+    src/sampling/detail/remove_visited_vertices_from_frontier_v64_e64.cu
+    src/sampling/temporal_sampling_sg_v32_e32.cu
+    src/sampling/temporal_sampling_sg_v64_e64.cu
+    src/sampling/detail/conversion_utilities_sg.cu
+    src/lookup/lookup_src_dst_sg_v32_e32.cu
+    src/lookup/lookup_src_dst_sg_v64_e64.cu
+    src/sampling/random_walks_sg_v64_e64.cu
+    src/sampling/random_walks_sg_v32_e32.cu
+    src/sampling/detail/prepare_next_frontier_sg_v64_e64.cu
+    src/sampling/detail/prepare_next_frontier_sg_v32_e32.cu
+    src/sampling/detail/check_edge_bias_values_sg_v64_e64.cu
+    src/sampling/detail/check_edge_bias_values_sg_v32_e32.cu
+    src/sampling/detail/sample_edges_sg_v64_e64.cu
+    src/sampling/detail/sample_edges_sg_v32_e32.cu
+    src/sampling/neighbor_sampling_sg_v32_e32.cu
+    src/sampling/neighbor_sampling_sg_v64_e64.cu
+    src/sampling/negative_sampling_sg_v32_e32.cu
+    src/sampling/negative_sampling_sg_v64_e64.cu
+    src/sampling/sampling_post_processing_sg_v64_e64.cu
+    src/sampling/sampling_post_processing_sg_v32_e32.cu
+    src/sampling/temporal_sampling_mg_v32_e32.cu
+    src/sampling/temporal_sampling_mg_v64_e64.cu
+    src/sampling/random_walks_mg_v64_e64.cu
+    src/sampling/random_walks_mg_v32_e32.cu
+    src/lookup/lookup_src_dst_mg_v32_e32.cu
+    src/lookup/lookup_src_dst_mg_v64_e64.cu
+    src/sampling/detail/prepare_next_frontier_mg_v64_e64.cu
+    src/sampling/detail/prepare_next_frontier_mg_v32_e32.cu
+    src/sampling/detail/check_edge_bias_values_mg_v64_e64.cu
+    src/sampling/detail/check_edge_bias_values_mg_v32_e32.cu
+    src/sampling/detail/sample_edges_mg_v64_e64.cu
+    src/sampling/detail/sample_edges_mg_v32_e32.cu
+    src/sampling/neighbor_sampling_mg_v32_e32.cu
+    src/sampling/neighbor_sampling_mg_v64_e64.cu
+    src/sampling/negative_sampling_mg_v32_e32.cu
+    src/sampling/negative_sampling_mg_v64_e64.cu
+)
+
+# libcugraph_core: graph objects, graph views, structure functions and shared utilities (SG and MG)
+# libcugraph_algorithms: graph algorithms (SG and MG), depends on libcugraph_core
+# libcugraph_sampling: sampling algorithms (SG and MG), depends on libcugraph_core
+add_library(cugraph_core ${CUGRAPH_CORE_SOURCES})
+add_library(cugraph::cugraph_core ALIAS cugraph_core)
+
+add_library(cugraph_algorithms ${CUGRAPH_ALGORITHMS_SOURCES})
+add_library(cugraph::cugraph_algorithms ALIAS cugraph_algorithms)
+
+add_library(cugraph_sampling ${CUGRAPH_SAMPLING_SOURCES})
+add_library(cugraph::cugraph_sampling ALIAS cugraph_sampling)
+
+# Umbrella target for consumers that want the entire C++ API
+add_library(cugraph INTERFACE)
 add_library(cugraph::cugraph ALIAS cugraph)
-
-add_library(cugraph_mg ${CUGRAPH_MG_SOURCES})
-add_library(cugraph::cugraph_mg ALIAS cugraph_mg)
-
-add_library(cugraph_mtmg ${CUGRAPH_MTMG_SOURCES})
-add_library(cugraph::cugraph_mtmg ALIAS cugraph_mtmg)
-
-add_library(cugraph_common SHARED ${CUGRAPH_COMMON_SOURCES})
-add_library(cugraph::cugraph_common ALIAS cugraph_common)
+target_link_libraries(cugraph INTERFACE cugraph_core cugraph_algorithms cugraph_sampling)
 
 file(WRITE "${CUGRAPH_BINARY_DIR}/fatbin.ld"
 [=[
@@ -533,56 +497,9 @@ SECTIONS
 }
 ]=])
 
-set_target_properties(cugraph_common
-    PROPERTIES BUILD_RPATH                         "\$ORIGIN"
-               INSTALL_RPATH                       "\$ORIGIN"
-               CXX_STANDARD                        20
-               CXX_STANDARD_REQUIRED               ON
-               CUDA_STANDARD                       20
-               CUDA_STANDARD_REQUIRED              ON
-               POSITION_INDEPENDENT_CODE           ON
-               INTERFACE_POSITION_INDEPENDENT_CODE ON
-)
-set_target_properties(cugraph_common
-    PROPERTIES CXX_VISIBILITY_PRESET hidden
-               CUDA_VISIBILITY_PRESET hidden
-               VISIBILITY_INLINES_HIDDEN ON
-)
-
-target_compile_options(cugraph_common
-            PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${CUGRAPH_CXX_FLAGS}>"
-                    "$<$<COMPILE_LANGUAGE:CUDA>:${CUGRAPH_CUDA_FLAGS}>"
-)
-
-target_compile_definitions(cugraph_common PUBLIC CUDA_API_PER_THREAD_DEFAULT_STREAM)
-
-target_include_directories(cugraph_common
-    PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src"
-    PUBLIC
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
-        "$<INSTALL_INTERFACE:include>"
-)
-
-target_link_libraries(cugraph_common
-    PUBLIC
-        raft::raft
-        $<BUILD_LOCAL_INTERFACE:CUDA::toolkit>
-    PRIVATE
-        ${COMPILED_RAFT_LIB}
-        $<IF:$<BOOL:${CUGRAPH_USE_CUVS_STATIC}>,cuvs::cuvs_static,cuvs::cuvs>
-        cuco::cuco
-        rmm::rmm
-    INTERFACE $<COMPILE_ONLY:rmm::rmm>
-)
-
-target_link_options(cugraph_common PRIVATE "${CUGRAPH_BINARY_DIR}/fatbin.ld")
-target_link_options(cugraph_common PUBLIC "$<BUILD_LOCAL_INTERFACE:-Wl,--allow-shlib-undefined>")
-
-set(cugraph_suffixes "" "_mg" "_mtmg")
-foreach(suffix IN LISTS cugraph_suffixes)
-    set_target_properties(cugraph${suffix}
+set(cugraph_libraries cugraph_core cugraph_algorithms cugraph_sampling)
+foreach(cugraph_lib IN LISTS cugraph_libraries)
+    set_target_properties(${cugraph_lib}
         PROPERTIES BUILD_RPATH                         "\$ORIGIN"
                    INSTALL_RPATH                       "\$ORIGIN"
                    # set target compile options
@@ -593,7 +510,7 @@ foreach(suffix IN LISTS cugraph_suffixes)
                    POSITION_INDEPENDENT_CODE           ON
                    INTERFACE_POSITION_INDEPENDENT_CODE ON
     )
-    set_target_properties(cugraph${suffix}
+    set_target_properties(${cugraph_lib}
         PROPERTIES CXX_VISIBILITY_PRESET hidden
                    CUDA_VISIBILITY_PRESET hidden
                    VISIBILITY_INLINES_HIDDEN ON
@@ -601,18 +518,18 @@ foreach(suffix IN LISTS cugraph_suffixes)
 
     ################################################################################
     # - compile options ------------------------------------------------------------
-    target_compile_options(cugraph${suffix}
+    target_compile_options(${cugraph_lib}
                 PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${CUGRAPH_CXX_FLAGS}>"
                         "$<$<COMPILE_LANGUAGE:CUDA>:${CUGRAPH_CUDA_FLAGS}>"
     )
 
     # Per-thread default stream option see https://docs.nvidia.com/cuda/cuda-runtime-api/stream-sync-behavior.html
     # The per-thread default stream does not synchronize with other streams
-    target_compile_definitions(cugraph${suffix} PUBLIC CUDA_API_PER_THREAD_DEFAULT_STREAM)
+    target_compile_definitions(${cugraph_lib} PUBLIC CUDA_API_PER_THREAD_DEFAULT_STREAM)
 
     ################################################################################
     # - include paths --------------------------------------------------------------
-    target_include_directories(cugraph${suffix}
+    target_include_directories(${cugraph_lib}
         PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty"
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -623,13 +540,12 @@ foreach(suffix IN LISTS cugraph_suffixes)
 
     ################################################################################
     # - link libraries -------------------------------------------------------------
-    target_link_libraries(cugraph${suffix}
+    target_link_libraries(${cugraph_lib}
         PUBLIC
             raft::raft
             $<BUILD_LOCAL_INTERFACE:CUDA::toolkit>
         PRIVATE
             ${COMPILED_RAFT_LIB}
-            cuvs::cuvs
             cuco::cuco
             rmm::rmm
         INTERFACE $<COMPILE_ONLY:rmm::rmm>
@@ -637,13 +553,12 @@ foreach(suffix IN LISTS cugraph_suffixes)
 
     ################################################################################
     # - link options -------------------------------------------------------------
-    target_link_options(cugraph${suffix} PRIVATE "${CUGRAPH_BINARY_DIR}/fatbin.ld")
-    target_link_options(cugraph${suffix} PUBLIC "$<BUILD_LOCAL_INTERFACE:-Wl,--allow-shlib-undefined>")
+    target_link_options(${cugraph_lib} PRIVATE "${CUGRAPH_BINARY_DIR}/fatbin.ld")
+    target_link_options(${cugraph_lib} PUBLIC "$<BUILD_LOCAL_INTERFACE:-Wl,--allow-shlib-undefined>")
 endforeach()
 
-target_link_libraries(cugraph PUBLIC cugraph_common)
-target_link_libraries(cugraph_mg PRIVATE cugraph_common)
-target_link_libraries(cugraph_mtmg PRIVATE cugraph_common)
+target_link_libraries(cugraph_algorithms PUBLIC cugraph_core PRIVATE cuvs::cuvs)
+target_link_libraries(cugraph_sampling PUBLIC cugraph_core)
 
 
 
@@ -756,7 +671,7 @@ target_include_directories(cugraph_c
 
 ################################################################################
 # - C-API link libraries -------------------------------------------------------
-target_link_libraries(cugraph_c PRIVATE cugraph::cugraph cugraph::cugraph_mg)
+target_link_libraries(cugraph_c PRIVATE cugraph::cugraph_core cugraph::cugraph_algorithms cugraph::cugraph_sampling)
 
 # dlpack is a header-only dependency of the public cugraph_c/dlpack_interop.h
 # header. Expose its include directory to build-tree consumers (e.g. the C API
@@ -778,7 +693,7 @@ endif()
 rapids_cmake_install_lib_dir( lib_dir )
 include(CPack)
 
-install(TARGETS cugraph cugraph_mg cugraph_mtmg cugraph_common
+install(TARGETS cugraph cugraph_core cugraph_algorithms cugraph_sampling
         DESTINATION ${lib_dir}
         EXPORT cugraph-exports)
 
@@ -812,7 +727,7 @@ cuGraph library is a collection of GPU accelerated graph algorithms that process
 
 rapids_export(INSTALL cugraph
     EXPORT_SET cugraph-exports
-    GLOBAL_TARGETS cugraph cugraph_mg cugraph_mtmg cugraph_common cugraph_c
+    GLOBAL_TARGETS cugraph cugraph_core cugraph_algorithms cugraph_sampling cugraph_c
     NAMESPACE cugraph::
     DOCUMENTATION doc_string
     )
@@ -821,7 +736,7 @@ rapids_export(INSTALL cugraph
 # - build export ---------------------------------------------------------------
 rapids_export(BUILD cugraph
     EXPORT_SET cugraph-exports
-    GLOBAL_TARGETS cugraph cugraph_mg cugraph_mtmg cugraph_common cugraph_c
+    GLOBAL_TARGETS cugraph cugraph_core cugraph_algorithms cugraph_sampling cugraph_c
     NAMESPACE cugraph::
     DOCUMENTATION doc_string
     )
