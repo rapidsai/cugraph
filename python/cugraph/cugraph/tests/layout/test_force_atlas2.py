@@ -180,6 +180,30 @@ MOBILITY_FIXED_CNT = [5, 12]
 
 
 @pytest.mark.sg
+def test_force_atlas2_barnes_hut_first_iteration():
+    # Two vertices per quadrant require traversal below the root's children.
+    edges = cudf.DataFrame({"src": range(7), "dst": range(1, 8)}, dtype="int32")
+    graph = cugraph.Graph()
+    graph.from_cudf_edgelist(edges, source="src", destination="dst", renumber=False)
+    pos = cudf.DataFrame({"vertex": range(8)}, dtype="int32")
+    pos["x"] = cudf.Series([-15, -5, 5, 15, 15, 5, -5, -15], dtype="float32")
+    pos["y"] = cudf.Series([-5] * 4 + [5] * 4, dtype="float32")
+
+    def step(barnes_hut):
+        layout = cugraph.force_atlas2(
+            graph,
+            max_iter=1,
+            pos_list=pos,
+            barnes_hut_optimize=barnes_hut,
+            barnes_hut_theta=0.01,
+        )
+        return layout.set_index("vertex").sort_index().values.get()
+
+    # At small theta only the different distance softening terms should matter.
+    assert step(True) == pytest.approx(step(False), abs=0.01)
+
+
+@pytest.mark.sg
 @pytest.mark.parametrize("graph_file, score", DATASETS)
 @pytest.mark.parametrize("max_iter", MAX_ITERATIONS)
 @pytest.mark.parametrize("barnes_hut_optimize", BARNES_HUT_OPTIMIZE)

@@ -217,9 +217,6 @@ void barnes_hut(raft::handle_t const& handle,
     cugraph::fill(handle.get_thrust_policy(), d_swinging.begin(), d_swinging.end(), 0.f);
     cugraph::fill(handle.get_thrust_policy(), d_traction.begin(), d_traction.end(), 0.f);
 
-    ResetKernel<<<1, 1, 0, stream_view.get()>>>(radiusd_squared, bottomd, NNODES, radiusd);
-    RAFT_CHECK_CUDA(stream_view.get());
-
     // Compute bounding box around all bodies
     BoundingBoxKernel<<<blocks * FACTOR1, THREADS1, 0, stream_view.get()>>>(startl,
                                                                             childl,
@@ -235,6 +232,10 @@ void barnes_hut(raft::handle_t const& handle,
                                                                             n,
                                                                             limiter,
                                                                             radiusd);
+    RAFT_CHECK_CUDA(stream_view.get());
+
+    // ResetKernel squares the current bounding box radius for the opening criterion.
+    ResetKernel<<<1, 1, 0, stream_view.get()>>>(radiusd_squared, bottomd, NNODES, radiusd);
     RAFT_CHECK_CUDA(stream_view.get());
 
     ClearKernel1<<<blocks, 1024, 0, stream_view.get()>>>(childl, FOUR_NNODES, FOUR_N);
